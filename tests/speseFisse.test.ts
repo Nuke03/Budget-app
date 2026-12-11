@@ -12,14 +12,14 @@ import {
   type SpesaFissa,
 } from '@/lib/calculations/speseFisse';
 
-const tidal: SpesaFissa = { id: 't', nome: 'Tidal', importo: 10.99, frequenzaMesi: 1, primoAddebito: '2026-12-05', importiRate: null,
+const tidal: SpesaFissa = { id: 't', nome: 'Tidal', importo: 10.99, frequenzaMesi: 1, primoAddebito: '2026-12-05', giornoAddebito: 5, importiRate: null,
   accountId: 'p', categoriaId: null, stato: 'attiva', creataIl: '2026-11-20', fermataIl: null, modificataIl: '2026-11-20' };
-const assic: SpesaFissa = { ...tidal, id: 'a', nome: 'Assicurazione', importo: 230, frequenzaMesi: 6, primoAddebito: '2027-03-15',
+const assic: SpesaFissa = { ...tidal, id: 'a', nome: 'Assicurazione', importo: 230, frequenzaMesi: 6, primoAddebito: '2027-03-15', giornoAddebito: 15,
   importiRate: [230, 210], creataIl: '2026-12-11', modificataIl: '2026-12-11' };
 
 describe('speseFisse', () => {
   it('il 31 resta 31 quando il mese lo ha', () => {
-    const v = { primoAddebito: '2027-01-31', frequenzaMesi: 1 as const };
+    const v = { primoAddebito: '2027-01-31', frequenzaMesi: 1 as const, giornoAddebito: 31 };
     expect([0, 1, 2].map((k) => dataAddebito(v, k))).toEqual(['2027-01-31', '2027-02-28', '2027-03-31']);
   });
   it('rate diverse: marzo 230, settembre 210, marzo dopo 230', () => {
@@ -51,7 +51,7 @@ describe('speseFisse', () => {
   });
   it('riserva fermata: zero', () => expect(riservaInDisponibile({ ...tidal, stato: 'fermata', fermataIl: '2026-12-01' }, '2026-12-20')).toBe(0));
   it('rata da spostare: 230 in 6 mesi, poi meno quanto già spostato', () => {
-    const v = { ...assic, primoAddebito: '2027-06-15', importiRate: null };
+    const v = { ...assic, primoAddebito: '2027-06-15', giornoAddebito: 15, importiRate: null };
     expect(rataDaSpostare(v, '2026-12-11', 0, 0)).toBeCloseTo(230 / 6);
     expect(rataDaSpostare(v, '2026-12-20', 0, 38.33)).toBeCloseTo(0, 1);
     expect(rataDaSpostare(v, '2027-06-02', 191.65, 0)).toBeCloseTo(38.35);
@@ -70,5 +70,23 @@ describe('speseFisse', () => {
     expect(prossimoAddebito(tidal, '2026-12-05')).toBe('2027-01-05');
     expect(prossimoAddebito(tidal, '2026-12-01')).toBe('2026-12-05');
     expect(prossimoAddebito({ ...tidal, stato: 'fermata', fermataIl: '2026-12-10' }, '2026-12-11')).toBeNull();
+  });
+  it('ancora salvata accorciata: il 31 torna 31', () => {
+    const v = { primoAddebito: '2027-02-28', frequenzaMesi: 1 as const, giornoAddebito: 31 };
+    expect([0, 1, 2].map((k) => dataAddebito(v, k))).toEqual(['2027-02-28', '2027-03-31', '2027-04-30']);
+  });
+  it('anno bisestile: il 29 febbraio solo quando esiste', () => {
+    const v = { primoAddebito: '2027-01-29', frequenzaMesi: 1 as const, giornoAddebito: 29 };
+    expect(dataAddebito(v, 1)).toBe('2027-02-28');
+    expect(dataAddebito(v, 13)).toBe('2028-02-29');
+  });
+  it('riserva semestrale dopo un addebito: parte dalla data dell ultimo addebito', () => {
+    // ultimo 2027-03-15, prossimo 2027-09-15: a metà giugno 3 mesi su 6
+    expect(riservaInDisponibile(assic, '2027-06-15')).toBeCloseTo(210 / 2);
+    expect(riservaInDisponibile(assic, '2027-03-15')).toBeCloseTo(0);
+  });
+  it('importo annuale senza rate diverse', () => {
+    const v = { ...tidal, frequenzaMesi: 12 as const, importo: 120 };
+    expect(importoAddebito(v, '2027-12-05')).toBe(120);
   });
 });

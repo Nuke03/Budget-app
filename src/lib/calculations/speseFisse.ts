@@ -9,6 +9,8 @@ export interface SpesaFissa {
   importo: number;
   frequenzaMesi: FrequenzaFissa;
   primoAddebito: string;
+  // Giorno scelto (1..31): nei mesi più corti l'addebito cade sull'ultimo giorno.
+  giornoAddebito: number;
   // Se c'è, ha 12 / frequenzaMesi valori: la rata k usa importiRate[k % n].
   importiRate: number[] | null;
   accountId: string | null;
@@ -33,9 +35,15 @@ function scrivi(d: Date): string {
   return format(d, 'yyyy-MM-dd');
 }
 
-// Sempre dal primo addebito: il 31 gennaio dà 28 febbraio e di nuovo 31 marzo.
-export function dataAddebito(voce: Pick<SpesaFissa, 'primoAddebito' | 'frequenzaMesi'>, k: number): string {
-  return scrivi(addMonths(leggi(voce.primoAddebito), k * voce.frequenzaMesi));
+// Mese dal primo addebito + k volte la frequenza (mai dalla data precedente); il giorno
+// scelto resta quello, limitato alla fine del mese: il 31 dà 28 febbraio e di nuovo 31 marzo.
+export function dataAddebito(
+  voce: Pick<SpesaFissa, 'primoAddebito' | 'frequenzaMesi' | 'giornoAddebito'>,
+  k: number
+): string {
+  const p = leggi(voce.primoAddebito);
+  const mese = addMonths(new Date(p.getFullYear(), p.getMonth(), 1), k * voce.frequenzaMesi);
+  return scrivi(new Date(mese.getFullYear(), mese.getMonth(), Math.min(voce.giornoAddebito, lastDayOfMonth(mese).getDate())));
 }
 
 export function importoAddebito(voce: SpesaFissa, data: string): number {
