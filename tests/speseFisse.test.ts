@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addebitiDovuti,
+  dataAddebito,
+  importoAddebito,
+  primoAddebitoMensile,
+  prossimoAddebito,
+  rataDaSpostare,
+  riepilogoFisse,
+  riservaInDisponibile,
+  ultimoAddebitoPrima,
+  type SpesaFissa,
+} from '@/lib/calculations/speseFisse';
+
+const tidal: SpesaFissa = { id: 't', nome: 'Tidal', importo: 10.99, frequenzaMesi: 1, primoAddebito: '2026-12-05', importiRate: null,
+  accountId: 'p', categoriaId: null, stato: 'attiva', creataIl: '2026-11-20', fermataIl: null, modificataIl: '2026-11-20' };
+const assic: SpesaFissa = { ...tidal, id: 'a', nome: 'Assicurazione', importo: 230, frequenzaMesi: 6, primoAddebito: '2027-03-15',
+  importiRate: [230, 210], creataIl: '2026-12-11', modificataIl: '2026-12-11' };
+
+describe('speseFisse', () => {
+  it('il 31 resta 31 quando il mese lo ha', () => {
+    const v = { primoAddebito: '2027-01-31', frequenzaMesi: 1 as const };
+    expect([0, 1, 2].map((k) => dataAddebito(v, k))).toEqual(['2027-01-31', '2027-02-28', '2027-03-31']);
+  });
+  it('rate diverse: marzo 230, settembre 210, marzo dopo 230', () => {
+    expect(importoAddebito(assic, '2027-03-15')).toBe(230);
+    expect(importoAddebito(assic, '2027-09-15')).toBe(210);
+    expect(importoAddebito(assic, '2028-03-15')).toBe(230);
+  });
+  it('dovuti: recupera i giorni persi, niente prima del primo addebito', () => {
+    expect(addebitiDovuti(tidal, null, '2027-02-10').map((a) => a.data)).toEqual(['2026-12-05', '2027-01-05', '2027-02-05']);
+    expect(addebitiDovuti(tidal, '2027-01-05', '2027-02-10').map((a) => a.data)).toEqual(['2027-02-05']);
+  });
+  it('dovuti: fermata il 10 registra il 5 e basta', () => {
+    expect(addebitiDovuti({ ...tidal, stato: 'fermata', fermataIl: '2027-01-10' }, null, '2027-03-01').map((a) => a.data))
+      .toEqual(['2026-12-05', '2027-01-05']);
+  });
+  it('dovuti: dopo una modifica niente prima del giorno della modifica', () => {
+    expect(addebitiDovuti({ ...tidal, modificataIl: '2027-01-20' }, null, '2027-02-10').map((a) => a.data)).toEqual(['2027-02-05']);
+  });
+  it('primo addebito mensile: oggi escluso', () => {
+    expect(primoAddebitoMensile(11, '2026-12-11')).toBe('2027-01-11');
+    expect(primoAddebitoMensile(20, '2026-12-11')).toBe('2026-12-20');
+    expect(primoAddebitoMensile(31, '2027-02-01')).toBe('2027-02-28');
+  });
+  it('riserva mensile: importo intero', () => expect(riservaInDisponibile(tidal, '2026-12-20')).toBeCloseTo(10.99));
+  it('riserva semestrale creata a metà: cresce fino al giorno della rata', () => {
+    expect(riservaInDisponibile(assic, '2026-12-11')).toBe(0);
+    expect(riservaInDisponibile(assic, '2027-02-11')).toBeCloseTo(230 * 2 / 3);
+    expect(riservaInDisponibile(assic, '2027-03-14')).toBeCloseTo(230);
+  });
+  it('riserva fermata: zero', () => expect(riservaInDisponibile({ ...tidal, stato: 'fermata', fermataIl: '2026-12-01' }, '2026-12-20')).toBe(0));
+  it('rata da spostare: 230 in 6 mesi, poi meno quanto già spostato', () => {
+    const v = { ...assic, primoAddebito: '2027-06-15', importiRate: null };
+    expect(rataDaSpostare(v, '2026-12-11', 0, 0)).toBeCloseTo(230 / 6);
+    expect(rataDaSpostare(v, '2026-12-20', 0, 38.33)).toBeCloseTo(0, 1);
+    expect(rataDaSpostare(v, '2027-06-02', 191.65, 0)).toBeCloseTo(38.35);
+  });
+  it('riepilogo: 10,99 al mese e 440 l\'anno di assicurazione', () => {
+    const r = riepilogoFisse([tidal, assic]);
+    expect(r.annuale).toBeCloseTo(10.99 * 12 + 440);
+    expect(r.mensile).toBeCloseTo(r.annuale / 12);
+  });
+  it('ultimo addebito prima: null prima del primo addebito, inclusa oggi', () => {
+    expect(ultimoAddebitoPrima(tidal, '2026-12-04')).toBeNull();
+    expect(ultimoAddebitoPrima(tidal, '2026-12-05')).toBe('2026-12-05');
+    expect(ultimoAddebitoPrima(tidal, '2027-02-10')).toBe('2027-02-05');
+  });
+  it('prossimo addebito: oggi escluso, null se fermata', () => {
+    expect(prossimoAddebito(tidal, '2026-12-05')).toBe('2027-01-05');
+    expect(prossimoAddebito(tidal, '2026-12-01')).toBe('2026-12-05');
+    expect(prossimoAddebito({ ...tidal, stato: 'fermata', fermataIl: '2026-12-10' }, '2026-12-11')).toBeNull();
+  });
+});
