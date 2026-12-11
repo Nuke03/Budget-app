@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowDownLeft, PiggyBank, Hourglass, CircleCheck, Building2, ArrowLeftRight, ChevronRight, ChevronLeft, Undo2 } from 'lucide-react';
+import { ArrowDownLeft, PiggyBank, Hourglass, CircleCheck, Building2, ArrowLeftRight, ChevronRight, ChevronLeft, Undo2, Repeat } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { FoglioInferiore } from '../FoglioInferiore';
 import { EVENTO_AGGIUNGI, type DettaglioAggiungi } from '@/lib/eventoAggiungi';
@@ -133,6 +133,7 @@ export function MenuAzioni({ aperto, onClose, inCasa }: { aperto: boolean; onClo
         </div>
         <Riga icona={ArrowDownLeft} nome="Entrata" sotto="Uno stipendio, un rimborso" onClick={() => aggiungi('income', '/?aggiungi=entrata')} />
         <Riga icona={PiggyBank} nome="Metti da parte" sotto="Crea un cassetto per una cosa che arriva" onClick={() => vai('/goals?nuovo=1')} />
+        <Riga icona={Repeat} nome="Aggiungi una spesa fissa" sotto="Abbonamenti, canone, assicurazione: escono da sole." onClick={() => vai('/spese-fisse?nuova=1')} />
         <Riga icona={Hourglass} nome="Ci penso su" sotto="Lista d'attesa prima di comprare" onClick={() => vai('/impara/attesa?nuovo=1')} />
         <Riga icona={Undo2} nome="Rimetti a rate" sotto="Riporta un po' al mese soldi presi dai risparmi" onClick={() => vai('/?rimetti=1')} />
         {(voci?.contiPersonali ?? 0) >= 2 ? (

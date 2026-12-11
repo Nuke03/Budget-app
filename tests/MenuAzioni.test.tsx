@@ -90,6 +90,15 @@ describe('MenuAzioni', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it('Aggiungi una spesa fissa porta alla pagina con il foglio aperto', () => {
+    const { onClose, container } = apri();
+    expect(screen.getByText('Abbonamenti, canone, assicurazione: escono da sole.')).toBeInTheDocument();
+    assertNessunaParolaVietata(container);
+    fireEvent.click(screen.getByRole('button', { name: /Aggiungi una spesa fissa/ }));
+    expect(push).toHaveBeenCalledWith('/spese-fisse?nuova=1');
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it('Metti da parte e Ci penso su portano alle pagine', () => {
     const { onClose } = apri();
     expect(screen.getByText('Crea un cassetto per una cosa che arriva')).toBeInTheDocument();
@@ -166,13 +175,13 @@ describe('MenuAzioni', () => {
     expect(push).toHaveBeenCalledWith('/casa?azione=versamento');
   });
 
-  it('se leggiVociMenu lancia: solo le prime 5 voci, nessun errore', async () => {
+  it('se leggiVociMenu lancia: solo le prime 6 voci, nessun errore', async () => {
     leggi.mockRejectedValue(new Error('giù'));
     apri();
     await waitFor(() => expect(leggi).toHaveBeenCalled());
     await Promise.resolve();
     const voceBottoni = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-label') !== 'Chiudi');
-    expect(voceBottoni).toHaveLength(5);
+    expect(voceBottoni).toHaveLength(6);
     expect(screen.queryByText(/giù/)).not.toBeInTheDocument();
   });
 

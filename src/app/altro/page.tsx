@@ -11,12 +11,13 @@ import { Notifiche } from './Notifiche';
 import { RiattivaAvvisi } from './RiattivaAvvisi';
 import { RivediGiro } from './RivediGiro';
 import { RicominciaDaZero } from './RicominciaDaZero';
-import { GraduationCap, Archive, Wallet, Tags, Receipt, Bell, Hourglass, HandCoins, ChevronRight } from 'lucide-react';
+import { GraduationCap, Archive, Wallet, Tags, Receipt, Bell, Hourglass, HandCoins, Repeat, ChevronRight } from 'lucide-react';
 
 const voci = [
   { href: '/impara', label: 'Impara', icon: GraduationCap },
   { href: '/agevolazioni', label: 'Agevolazioni e scadenze', icon: HandCoins },
   { href: '/goals', label: 'Cassetti', icon: Archive },
+  { href: '/spese-fisse', label: 'Spese fisse', icon: Repeat },
   { href: '/impara/attesa', label: "Lista d'attesa", icon: Hourglass },
   { href: '/accounts', label: 'Conti', icon: Wallet },
   { href: '/categories', label: 'Categorie', icon: Tags },

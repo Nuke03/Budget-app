@@ -30,14 +30,15 @@ describe('pagina Altro', () => {
     expect(screen.getByRole('button', { name: 'Ricomincia da zero' })).toBeInTheDocument();
   });
 
-  it('ha otto link con gli href previsti', async () => {
+  it('ha nove link con gli href previsti', async () => {
     render(await AltroPage());
     const links = screen.getAllByRole('link');
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(9);
     expect(screen.getByRole('link', { name: /Agevolazioni e scadenze/ })).toHaveAttribute('href', '/agevolazioni');
     expect(screen.getByRole('link', { name: /Impara/ })).toHaveAttribute('href', '/impara');
     expect(screen.getByRole('link', { name: /Lista d'attesa/ })).toHaveAttribute('href', '/impara/attesa');
     expect(screen.getByRole('link', { name: /Cassetti/ })).toHaveAttribute('href', '/goals');
+    expect(screen.getByRole('link', { name: /Spese fisse/ })).toHaveAttribute('href', '/spese-fisse');
     expect(screen.getByRole('link', { name: /Conti/ })).toHaveAttribute('href', '/accounts');
     expect(screen.getByRole('link', { name: /Categorie/ })).toHaveAttribute('href', '/categories');
     expect(screen.getByRole('link', { name: /P\.IVA/ })).toHaveAttribute('href', '/piva');
