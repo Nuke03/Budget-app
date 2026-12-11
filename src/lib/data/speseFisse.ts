@@ -109,6 +109,8 @@ export async function getMovimentiDelleFisse(
 // (es. conto archiviato) non ferma le altre. Se non legge voci o registro, lancia: chi chiama decide.
 export async function registraDovuti(supabase: SupabaseClient, oggi: string): Promise<number> {
   const voci = await getSpeseFisse(supabase);
+  // Senza voci attive (o con qualcosa ancora dovuto) il registro non serve: una lettura in meno a ogni apertura.
+  if (!voci.some((v) => v.stato === 'attiva' || addebitiDovuti(v, null, oggi).length > 0)) return 0;
   const ultimi = await getUltimiRegistrati(supabase);
   let creati = 0;
   for (const voce of voci) {

@@ -168,6 +168,35 @@ describe('leggiStatiPersone: spese fisse da spostare', () => {
     expect(u1.stato.fissaDaSpostare?.voceId).toBe('a');
   });
 
+  it('gli spostamenti si leggono solo dal giorno che serve, in ordine', async () => {
+    const db = seed();
+    const letture: { m: string; a: unknown[] }[] = [];
+    const from = db.client.from.bind(db.client);
+    db.client.from = ((t: string) => {
+      const b = from(t);
+      if (t !== 'spostamenti') return b;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const avvolgi = (o: any): any =>
+        new Proxy(o, {
+          get: (x, k) =>
+            typeof x[k] === 'function'
+              ? (...a: unknown[]) => {
+                  letture.push({ m: String(k), a });
+                  const r = x[k](...a);
+                  return r === x ? avvolgi(r) : r;
+                }
+              : x[k],
+        });
+      return avvolgi(b);
+    }) as typeof db.client.from;
+    await leggiStatiPersone(db.client, OGGI);
+    // voce 'a': primo addebito 2026-09-15 semestrale, a OGGI l'ultimo è il 15 settembre
+    const gte = letture.find((l) => l.m === 'gte');
+    expect(gte?.a[0]).toBe('data');
+    expect(typeof gte?.a[1]).toBe('string');
+    expect(letture.some((l) => l.m === 'order' && l.a[0] === 'data')).toBe(true);
+  });
+
   it('già spostato quanto serve: niente', async () => {
     const db = seed({
       spostamenti: [{ id: 's', user_id: 'U1', spesa_fissa_id: 'a', importo: 230, data: '2026-10-01', da_account_id: 'COR', a_account_id: 'RIS' }],

@@ -53,6 +53,15 @@ describe('SpeseFisseVista', () => {
     assertNessunaParolaVietata(container);
   });
 
+  it('voce a rate: accanto al prossimo addebito va la rata di quel giorno', () => {
+    const assic: SpesaFissa = { ...base, id: 'v3', nome: 'Assicurazione', importo: 230, frequenzaMesi: 6, primoAddebito: '2026-09-15', giornoAddebito: 15, importiRate: [230, 210] };
+    monta([assic]);
+    const riga = screen.getByText('Assicurazione').closest('li') as HTMLElement;
+    // prima rata 230 a settembre, la prossima è marzo: 210
+    expect(within(riga).getByText(/210/)).toBeInTheDocument();
+    expect(within(riga).queryByText(/230/)).not.toBeInTheDocument();
+  });
+
   it('con voci: prossimo addebito, riepilogo e riga didattica', () => {
     const { container } = monta([base, iliad]);
     // Tidal 11 x 12 = 132, Iliad 5 x 12 = 60: 192 l'anno, 16 al mese

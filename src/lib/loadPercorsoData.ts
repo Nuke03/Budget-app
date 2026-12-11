@@ -10,6 +10,7 @@ import {
   type HomeData,
 } from '@/lib/loadHomeData';
 import { getAccounts } from '@/lib/data/accounts';
+import { registraDovuti } from '@/lib/data/speseFisse';
 import { getOpenGoals } from '@/lib/data/goals';
 import { getLastIncomeDate, getTransactions } from '@/lib/data/transactions';
 import { getSpecoCollegatoPerObiettivi } from '@/lib/data/goalSpending';
@@ -34,6 +35,8 @@ export async function loadPercorsoData(
   today: Date = new Date(),
   userId: string | null = null
 ): Promise<DatiRegole & { primiPassi: PrimiPassi; conti: Account[]; riservati: HomeData['riservati'] }> {
+  // Come la Home: prima si registra quello che è uscito da solo, poi le letture lo trovano. Se non riesce si va avanti.
+  await registraDovuti(supabase, oggiRomaISO(today)).catch(() => {});
   const { home, grezzi } = await loadHomeBase(supabase, today, userId);
   return {
     oggi: oggiRomaISO(today),
@@ -65,6 +68,7 @@ export async function loadPercorsoLeggero(
   userId: string | null = null
 ): Promise<DatiPercorso> {
   const oggi = oggiRomaISO(today);
+  await registraDovuti(supabase, oggi).catch(() => {});
   const obiettivi = getOpenGoals(supabase);
   const pivaSettings = getPivaSettings(supabase).catch(() => null);
   const [contiLetti, categorie, goals, speso, conferme, ultimaEntrata, casa, transazioni, pivaLetta, percorso, pivaImpostazioni, rientriGrezzi, speseFisse] =

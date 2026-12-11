@@ -18,6 +18,8 @@ import {
 import { leggiRientriESpostamenti } from '@/lib/data/rientriLetti';
 import { contiDestinazioneRientri, maturatoPerCassetto, rientriEffettivi, type Rientro, type Spostamento } from '@/lib/calculations/rientri';
 import { computeDisponibileLibero } from '@/lib/calculations/disponibile';
+import { riservaSpeseFisse } from '@/lib/calculations/speseFisse';
+import { leggiSpeseFisse, type SpeseFisseLette } from '@/lib/loadHomeData';
 import { homeConStipendio, propostaStipendio, speseDelMese } from '@/lib/calculations/stipendio';
 import {
   anniScadenzeHome,
@@ -85,6 +87,8 @@ export interface DatiStipendio {
   // disponibile, che deve essere quello della Home.
   rientri: Rientro[];
   spostamenti: Spostamento[] | null;
+  // Le spese fisse con quanto è già spostato (null o assente: non si leggono, riserva 0 come nella Home).
+  speseFisse?: SpeseFisseLette | null;
 }
 
 // Tutto quello che la pagina legge. Si passa già pronto solo per l'anteprima, senza rete.
@@ -202,13 +206,15 @@ export function PivaHub({
     // Le letture dello stipendio non fermano il resto: se falliscono lo stipendio non si calcola.
     const leggiStipendio = async (): Promise<DatiStipendio | null> => {
       try {
-        const [spese, casa, goals, { rientri, spostamenti }] = await Promise.all([
+        const [spese, casa, goals, { rientri, spostamenti }, speseFisse] = await Promise.all([
           getTransactions(supabase, undefined, { da: inizioMesiFa(oggiISO, 3), tipo: 'expense' }),
           leggiCasaPerStipendio(supabase, adesso),
           leggiGoalsConSpeso(supabase, adesso),
           leggiRientriESpostamenti(supabase),
+          // Non lancia mai: se non si leggono, niente riserva (come nella Home).
+          leggiSpeseFisse(supabase, oggiISO),
         ]);
-        return { spese, casa, goals, rientri, spostamenti };
+        return { spese, casa, goals, rientri, spostamenti, speseFisse };
       } catch {
         return null;
       }
@@ -329,6 +335,16 @@ export function PivaHub({
         ...g,
         rientroMaturato: maturatoPerCassetto(effettivi.rientri, g.id, oggiISO),
       }));
+      // La riserva delle spese fisse è quella della Home: gli stessi conti del disponibile, i conti non archiviati come validi.
+      const fisse = datiStipendio.speseFisse
+        ? riservaSpeseFisse(
+            datiStipendio.speseFisse.voci,
+            contiDisponibile,
+            new Set(conti.filter((c) => !c.archiviato).map((c) => c.id)),
+            datiStipendio.speseFisse.spostato,
+            oggiISO
+          ).riserva
+        : 0;
       const disponibile = computeDisponibileLibero(
         // Il conto tasse non conta mai nel disponibile, anche se il suo interruttore fosse acceso.
         conti.map((c) => (c.id === contoTasseId ? { ...c, contaInDisponibile: false } : c)),
@@ -337,7 +353,8 @@ export function PivaHub({
         riservaVersamento,
         datiStipendio.casa?.debitoDaRestituire ?? 0,
         totaleInSospeso(inSospeso),
-        effettivi.riservaRientri
+        effettivi.riservaRientri,
+        fisse
       );
       const { rimastoMostrato, cuscinetto, mesiCoperti, frase: fraseStipendio } = homeConStipendio({
         disponibileLibero: disponibile,

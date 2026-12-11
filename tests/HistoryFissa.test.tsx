@@ -49,7 +49,7 @@ vi.mock('@/app/spese-fisse/actions', () => ({ modificaSpesaFissaAzione: vi.fn().
 
 import HistoryPage from '@/app/history/page';
 import { AnnullaProvider } from '@/app/AnnullaProvider';
-import { getTransactions } from '@/lib/data/transactions';
+import { getTransactions, modificaMovimento } from '@/lib/data/transactions';
 import { getSpeseFisse, getMovimentiDelleFisse } from '@/lib/data/speseFisse';
 import { modificaSpesaFissaAzione } from '@/app/spese-fisse/actions';
 
@@ -69,6 +69,13 @@ function apri() {
       <HistoryPage />
     </AnnullaProvider>
   );
+}
+
+// Il salvataggio è davvero partito e finito (movimento scritto, modulo chiuso, lista riletta): solo allora "nessuna domanda" vale.
+async function salvataggioFinito() {
+  await waitFor(() => expect(modificaMovimento).toHaveBeenCalled());
+  await waitFor(() => expect(screen.queryByText('salva-mock')).not.toBeInTheDocument());
+  await waitFor(() => expect(vi.mocked(getTransactions).mock.calls.length).toBeGreaterThanOrEqual(2));
 }
 
 async function modificaERisparmia() {
@@ -122,16 +129,18 @@ describe('Storico: spese fisse', () => {
     importoModulo.valore = 10.99;
     apri();
     await modificaERisparmia();
-    await waitFor(() => expect(screen.queryByText('salva-mock')).not.toBeInTheDocument());
+    await salvataggioFinito();
     expect(screen.queryByText(/anche le prossime volte/)).not.toBeInTheDocument();
+    expect(modificaSpesaFissaAzione).not.toHaveBeenCalled();
   });
 
   it('voce ferma o sparita, o movimento senza voce: nessuna domanda', async () => {
     vi.mocked(getSpeseFisse).mockResolvedValue([voce({ stato: 'fermata', fermataIl: '2026-11-05' })] as never);
     apri();
     await modificaERisparmia();
-    await waitFor(() => expect(screen.queryByText('salva-mock')).not.toBeInTheDocument());
+    await salvataggioFinito();
     expect(screen.queryByText(/anche le prossime volte/)).not.toBeInTheDocument();
+    expect(modificaSpesaFissaAzione).not.toHaveBeenCalled();
   });
 
   it('voce a rate: Sì cambia solo la rata di quella data', async () => {
@@ -160,8 +169,9 @@ describe('Storico: spese fisse', () => {
     importoModulo.valore = 120;
     apri();
     await modificaERisparmia();
-    await waitFor(() => expect(screen.queryByText('salva-mock')).not.toBeInTheDocument());
+    await salvataggioFinito();
     expect(screen.queryByText(/anche le prossime volte/)).not.toBeInTheDocument();
+    expect(modificaSpesaFissaAzione).not.toHaveBeenCalled();
   });
 
   it('se Sì non riesce lo dice e la domanda resta', async () => {

@@ -9,6 +9,7 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
 vi.mock('@/lib/data/transactions', () => ({ getTransactions: vi.fn() }));
 vi.mock('@/lib/data/accounts', () => ({ getAccounts: vi.fn() }));
 vi.mock('@/lib/data/rientriLetti', () => ({ leggiRientriESpostamenti: vi.fn() }));
+vi.mock('@/lib/data/speseFisse', () => ({ getSpeseFisse: vi.fn(), getSpostatoFisse: vi.fn() }));
 vi.mock('@/lib/data/piva', () => ({
   getAccantonamenti: vi.fn(),
   getQuoteScartate: vi.fn(),
@@ -35,6 +36,8 @@ vi.mock('@/lib/pivaHome', async (importOriginal) => ({
 import { getTransactions } from '@/lib/data/transactions';
 import { getAccounts } from '@/lib/data/accounts';
 import { leggiRientriESpostamenti } from '@/lib/data/rientriLetti';
+import { getSpeseFisse, getSpostatoFisse } from '@/lib/data/speseFisse';
+import type { SpesaFissa } from '@/lib/calculations/speseFisse';
 import type { Rientro } from '@/lib/calculations/rientri';
 import { leggiCasaPerStipendio, leggiGoalsConSpeso } from '@/lib/pivaHome';
 import {
@@ -125,6 +128,8 @@ beforeEach(() => {
   vi.mocked(leggiCasaPerStipendio).mockReset().mockResolvedValue(null);
   vi.mocked(leggiGoalsConSpeso).mockReset().mockResolvedValue([]);
   vi.mocked(leggiRientriESpostamenti).mockReset().mockResolvedValue({ rientri: [], spostamenti: [] });
+  vi.mocked(getSpeseFisse).mockReset().mockResolvedValue([]);
+  vi.mocked(getSpostatoFisse).mockReset().mockResolvedValue([]);
 });
 
 afterEach(() => vi.useRealTimers());
@@ -556,6 +561,28 @@ describe('PivaHub', () => {
     it('se gli spostamenti non si leggono i rientri verso i conti si ignorano', async () => {
       vi.mocked(getTransactions).mockResolvedValue([...STORICO, spesa('sm', '2026-11-05', 200)]);
       vi.mocked(leggiRientriESpostamenti).mockResolvedValue({ rientri: [rientroConto], spostamenti: null });
+      apri({}, { stipendioMensile: 800, stipendioRivistoIl: '2026-11-01' });
+      const stip = await screen.findByRole('region', { name: 'Stipendio' });
+      expect(await within(stip).findByText('300 €')).toBeInTheDocument();
+    });
+
+    it('le spese fisse in arrivo tolgono dal disponibile, come nella Home', async () => {
+      vi.mocked(getTransactions).mockResolvedValue([...STORICO, spesa('sm', '2026-11-05', 200)]);
+      const palestra: SpesaFissa = {
+        id: 'f1', nome: 'Palestra', importo: 100, frequenzaMesi: 1, primoAddebito: '2026-12-05', giornoAddebito: 5, importiRate: null,
+        accountId: 'a1', categoriaId: null, stato: 'attiva', creataIl: '2026-11-01', fermataIl: null, modificataIl: '2026-11-01',
+      };
+      vi.mocked(getSpeseFisse).mockResolvedValue([palestra]);
+      apri({}, { stipendioMensile: 800, stipendioRivistoIl: '2026-11-01' });
+      // disponibile 900 - 100 di palestra = 800; rimasto 600; cuscinetto 200 (senza la riserva sarebbe 300)
+      const stip = await screen.findByRole('region', { name: 'Stipendio' });
+      expect(await within(stip).findByText('Te ne restano 600 €')).toBeInTheDocument();
+      expect(within(stip).getByText('200 €')).toBeInTheDocument();
+    });
+
+    it('se le spese fisse non si leggono il cuscinetto resta quello senza riserva', async () => {
+      vi.mocked(getTransactions).mockResolvedValue([...STORICO, spesa('sm', '2026-11-05', 200)]);
+      vi.mocked(getSpeseFisse).mockRejectedValue(new Error('rete'));
       apri({}, { stipendioMensile: 800, stipendioRivistoIl: '2026-11-01' });
       const stip = await screen.findByRole('region', { name: 'Stipendio' });
       expect(await within(stip).findByText('300 €')).toBeInTheDocument();

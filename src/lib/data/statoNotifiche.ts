@@ -13,6 +13,7 @@ import { mappaSpesaFissa, COLONNE_SPESA_FISSA, type SpesaFissaRow } from './spes
 import {
   prossimoAddebito,
   riservaSpeseFisse,
+  ultimoAddebitoPrima,
   testoSpostaFissa,
 } from '@/lib/calculations/speseFisse';
 import { marcatoreFisse, vociAvvisateNelMese, type StatoPersona } from '@/lib/calculations/supporto/notifiche';
@@ -200,12 +201,21 @@ async function fisseDaSpostarePerUtente(
         .filter((t) => t.attivo && t.guidata_dal && t.conto_tasse_id && t.categoria_fatturato_id)
         .map((t) => [t.user_id, t.conto_tasse_id] as const),
     );
+    // Come la Home: contano solo gli spostamenti dall'ultimo addebito (o dalla creazione) della voce più indietro.
+    const dal = righe
+      .map((r) => {
+        const v = mappaSpesaFissa(r);
+        return ultimoAddebitoPrima(v, oggi) ?? v.creataIl;
+      })
+      .reduce((min, d) => (d < min ? d : min));
     const spostamenti = await aBlocchi(conVoci, async (blocco) => {
       const { data, error } = await admin
         .from('spostamenti')
         .select('user_id, spesa_fissa_id, importo, data')
         .in('user_id', blocco)
-        .not('spesa_fissa_id', 'is', null);
+        .not('spesa_fissa_id', 'is', null)
+        .gte('data', dal)
+        .order('data', { ascending: true });
       if (error) throw error;
       return (data ?? []) as { user_id: string; spesa_fissa_id: string; importo: number | string; data: string }[];
     });

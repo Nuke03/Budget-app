@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { loadHomeData } from '@/lib/loadHomeData';
 import { loadPercorsoData } from '@/lib/loadPercorsoData';
+import { registraDovuti } from '@/lib/data/speseFisse';
 import { createFakeDb } from './helpers/fakeDb';
 
 const TODAY = new Date('2026-11-15T12:00:00Z');
@@ -40,8 +41,9 @@ const conta = (tabelle: string[]): Record<string, number> =>
   tabelle.reduce<Record<string, number>>((m, t) => ({ ...m, [t]: (m[t] ?? 0) + 1 }), {});
 
 describe('loadPercorsoData: nessuna lettura in più della Home', () => {
-  it('stesse letture, tabella per tabella, di loadHomeData', async () => {
+  it('stesse letture, tabella per tabella, di loadHomeData (dopo la registrazione dei dovuti, che la pagina Home fa a parte)', async () => {
     const a = nuovoDb();
+    await registraDovuti(a.db.client, '2026-11-15').catch(() => {});
     await loadHomeData(a.db.client, TODAY, 'A');
     const b = nuovoDb();
     await loadPercorsoData(b.db.client, TODAY, 'A');

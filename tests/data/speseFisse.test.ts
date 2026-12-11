@@ -154,6 +154,17 @@ describe('registraDovuti', () => {
     expect(err).toHaveBeenCalledTimes(1);
     err.mockRestore();
   });
+  it('senza voci torna 0 e non legge il registro', async () => {
+    const { client, calls, rpc } = fake({ spese_fisse: { data: [], error: null } });
+    expect(await registraDovuti(client, '2026-04-20')).toBe(0);
+    expect(calls.some((c) => c.table === 'spese_fisse_addebiti')).toBe(false);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('solo voci fermate senza addebiti dovuti: non legge il registro', async () => {
+    const { client, calls } = fake({ spese_fisse: { data: [voce({ stato: 'fermata', fermata_il: '2026-01-01', modificata_il: '2026-01-01' })], error: null } });
+    expect(await registraDovuti(client, '2026-04-20')).toBe(0);
+    expect(calls.some((c) => c.table === 'spese_fisse_addebiti')).toBe(false);
+  });
   it('se non legge le voci lancia', async () => {
     const { client } = fake({ spese_fisse: { data: null, error: new Error('boom') } });
     await expect(registraDovuti(client, '2026-04-20')).rejects.toThrow('boom');

@@ -7,7 +7,7 @@ import { ConfermaPesante } from '../ConfermaPesante';
 import { CLASSE_NEUTRO, CLASSE_PRIMARIO, CLASSE_SCHEDA } from '../casa/CampiMovimento';
 import { SpesaFissaFoglio, type ContoScelta } from './SpesaFissaFoglio';
 import { fermaSpesaFissaAzione } from './actions';
-import { prossimoAddebito, riepilogoFisse, type SpesaFissa } from '@/lib/calculations/speseFisse';
+import { importoAddebito, prossimoAddebito, riepilogoFisse, type SpesaFissa } from '@/lib/calculations/speseFisse';
 import { euroInFrase, formatDataLunga, formatEuro } from '@/lib/format';
 
 const ERRORE = 'Non sono riuscito a fermarla. Riprova fra poco.';
@@ -91,7 +91,7 @@ export function SpeseFisseVista({
                 <li key={v.id} className="flex flex-col gap-2 border-b border-rule px-4 py-3 last:border-b-0">
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="text-base font-semibold text-foreground">{v.nome}</span>
-                    <span className="num shrink-0 text-base text-foreground">{formatEuro(v.importo)}</span>
+                    <span className="num shrink-0 text-base text-foreground">{formatEuro(prossimo ? importoAddebito(v, prossimo) : v.importo)}</span>
                   </div>
                   <p className="text-[13px] text-ink-2">
                     {ogni(v.frequenzaMesi)}

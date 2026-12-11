@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as households from '@/lib/data/households';
+import * as speseFisseData from '@/lib/data/speseFisse';
 import * as casaStato from '@/lib/loadCasaStato';
 import * as casaData from '@/lib/loadCasaData';
 import { loadPercorsoData, loadPercorsoLeggero } from '@/lib/loadPercorsoData';
@@ -64,6 +65,26 @@ function conCasa() {
   } as never);
   return vi.spyOn(casaData, 'loadCasaAggiunta').mockRejectedValue(new Error('non serve'));
 }
+
+describe('registrazione delle spese fisse dovute', () => {
+  it.each([
+    ['loadPercorsoData', loadPercorsoData],
+    ['loadPercorsoLeggero', loadPercorsoLeggero],
+  ])('%s registra i dovuti di oggi prima di leggere, e se non riesce va avanti', async (_n, carica) => {
+    conCasa();
+    const { db, tabelle } = nuovoDb();
+    const lette: number[] = [];
+    const registra = vi.spyOn(speseFisseData, 'registraDovuti').mockImplementation(async () => {
+      lette.push(tabelle.length);
+      throw new Error('registro non letto');
+    });
+    const d = await carica(db.client, TODAY, 'A');
+    expect(registra).toHaveBeenCalledTimes(1);
+    expect(registra.mock.calls[0][1]).toBe('2026-11-15');
+    expect(lette).toEqual([0]);
+    expect(d.oggi).toBe('2026-11-15');
+  });
+});
 
 describe('loadPercorsoLeggero', () => {
   it('stessi numeri di loadPercorsoData, con casa, P.IVA con stipendio e un obiettivo', async () => {

@@ -28,7 +28,7 @@ export async function getSpostamenti(supabase: SupabaseClient, da?: string): Pro
   // Prima della migrazione 0017 la colonna spesa_fissa_id non c'è: si rilegge senza, come se nessuno spostamento fosse di una voce.
   if (error && (error as { code?: string }).code === '42703') ({ data, error } = await leggi(COLONNE_BASE));
   if (error) throw error;
-  return ((data ?? []) as SpostamentoRow[]).map((r) => ({
+  return ((data ?? []) as unknown as SpostamentoRow[]).map((r) => ({
     id: r.id,
     daAccountId: r.da_account_id,
     aAccountId: r.a_account_id,
