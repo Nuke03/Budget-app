@@ -20,11 +20,11 @@ const OGGI = new Date('2026-11-20T10:00:00Z');
 const input = { daAccountId: 'a1', aAccountId: 'a2', importo: 50, data: '2026-11-20' };
 
 describe('getSpostamenti', () => {
-  const riga = { id: 's1', da_account_id: 'a1', a_account_id: null, importo: '50.00', data: '2026-11-10', created_at: '2026-11-10T08:00:00Z' };
+  const riga = { id: 's1', da_account_id: 'a1', a_account_id: null, importo: '50.00', data: '2026-11-10', created_at: '2026-11-10T08:00:00Z', spesa_fissa_id: null };
   it('mappa le colonne', async () => {
     const { client } = fakeRpc({ data: [riga], error: null });
     expect(await getSpostamenti(client)).toEqual([
-      { id: 's1', daAccountId: 'a1', aAccountId: null, importo: 50, data: '2026-11-10', createdAt: '2026-11-10T08:00:00Z' },
+      { id: 's1', daAccountId: 'a1', aAccountId: null, importo: 50, data: '2026-11-10', createdAt: '2026-11-10T08:00:00Z', spesaFissaId: null },
     ]);
   });
   it('con da filtra per data', async () => {

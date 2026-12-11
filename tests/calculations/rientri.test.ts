@@ -37,6 +37,7 @@ function spost(o: Partial<Spostamento> = {}): Spostamento {
     importo: 100,
     data: '2026-11-25',
     createdAt: '2026-11-25T10:00:00Z',
+    spesaFissaId: null,
     ...o,
   };
 }
@@ -113,6 +114,12 @@ describe('situazioneRientriConti', () => {
       const [x] = situazioneRientriConti([r], [s], pesano, '2026-11-28');
       expect(x.spostato).toBe(0);
     }
+  });
+
+  it('uno spostamento di una spesa fissa non conta per il rientro sullo stesso conto', () => {
+    const r = rientro({ accountId: 'risp', importo: 300 });
+    const [x] = situazioneRientriConti([r], [spost({ importo: 38, spesaFissaId: 'a' })], pesano, '2026-11-28');
+    expect(x.spostato).toBe(0);
   });
 
   it('un spostamento va al rientro piu vecchio, il resto al successivo', () => {

@@ -27,6 +27,8 @@ export interface Spostamento {
   importo: number;
   data: string;
   createdAt: string;
+  // Lo spostamento fatto per la riserva di una spesa fissa: non vale per i rientri.
+  spesaFissaId: string | null;
 }
 
 function arrotonda2(n: number): number {
@@ -118,6 +120,7 @@ export function situazioneRientriConti(
   );
 
   for (const s of ordinati) {
+    if (s.spesaFissaId) continue;
     if (s.aAccountId === null || s.daAccountId === null || !contiChePesano.has(s.daAccountId)) continue;
     let resto = s.importo;
     for (const r of conti) {

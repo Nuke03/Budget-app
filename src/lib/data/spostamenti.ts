@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { oggiRomaISO } from '../calculations/casa/oggi';
 import type { Spostamento } from '../calculations/rientri';
 
-const COLONNE = 'id, da_account_id, a_account_id, importo, data, created_at';
+const COLONNE = 'id, da_account_id, a_account_id, importo, data, created_at, spesa_fissa_id';
 const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 const arrotonda2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -13,6 +13,7 @@ interface SpostamentoRow {
   importo: number | string;
   data: string;
   created_at: string;
+  spesa_fissa_id: string | null;
 }
 
 // Dal più recente; `da` ('yyyy-MM-dd') tiene solo gli spostamenti da quel giorno in poi.
@@ -28,6 +29,7 @@ export async function getSpostamenti(supabase: SupabaseClient, da?: string): Pro
     importo: Number(r.importo),
     data: r.data,
     createdAt: r.created_at,
+    spesaFissaId: r.spesa_fissa_id ?? null,
   }));
 }
 

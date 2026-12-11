@@ -192,14 +192,14 @@ describe('Storico: spostamenti fra i propri conti', () => {
   it('uno spostamento verso un conto archiviato mostra il suo nome', async () => {
     vi.mocked(getContiArchiviati).mockResolvedValueOnce([{ id: 'z', nome: 'Vecchio' }]);
     vi.mocked(getSpostamenti).mockResolvedValueOnce([
-      { id: 's8', daAccountId: 'a', aAccountId: 'z', importo: 30, data: '2026-11-07', createdAt: '' },
+      { id: 's8', daAccountId: 'a', aAccountId: 'z', importo: 30, data: '2026-11-07', createdAt: '', spesaFissaId: null },
     ]);
     render(<Pagina />);
     await screen.findByText('Spostato da A a Vecchio');
   });
   it('un giorno con soli spostamenti non mostra il totale del giorno', async () => {
     vi.mocked(getSpostamenti).mockResolvedValueOnce([
-      { id: 's9', daAccountId: 'a', aAccountId: 'b', importo: 30, data: '2026-11-07', createdAt: '' },
+      { id: 's9', daAccountId: 'a', aAccountId: 'b', importo: 30, data: '2026-11-07', createdAt: '', spesaFissaId: null },
     ]);
     const { baseElement } = render(<Pagina />);
     await screen.findByText('Spostato da A a B');
