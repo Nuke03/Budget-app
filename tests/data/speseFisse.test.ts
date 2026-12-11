@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   getSpeseFisse,
   getUltimiRegistrati,
+  getUltimoRegistrato,
   getAddebitiRecenti,
   registraDovuti,
   creaSpesaFissa,
@@ -21,7 +22,7 @@ function fake(results: Record<string, Res>, rpcResults: ((name: string, args: an
   const from = vi.fn((table: string) => {
     const result = results[table] ?? { data: null, error: null };
     const b: any = {};
-    for (const m of ['select', 'insert', 'update', 'eq', 'gte', 'not', 'order']) {
+    for (const m of ['select', 'insert', 'update', 'eq', 'gte', 'not', 'order', 'limit']) {
       b[m] = (...args: unknown[]) => {
         calls.push({ table, method: m, args });
         if (m === 'update' || m === 'insert') order.push(`${m}:${table}`);
@@ -81,6 +82,22 @@ describe('getUltimiRegistrati', () => {
   it('rilancia l errore', async () => {
     const { client } = fake({ spese_fisse_addebiti: { data: null, error: new Error('boom') } });
     await expect(getUltimiRegistrati(client)).rejects.toThrow('boom');
+  });
+});
+
+describe('getUltimoRegistrato', () => {
+  it('la data più recente della voce, anche senza movimento', async () => {
+    const { client, calls } = fake({ spese_fisse_addebiti: { data: [{ data: '2026-12-15' }], error: null } });
+    expect(await getUltimoRegistrato(client, 'f1')).toBe('2026-12-15');
+    expect(arg(calls, 'spese_fisse_addebiti', 'eq')).toEqual(['spesa_fissa_id', 'f1']);
+  });
+  it('nessun addebito: null', async () => {
+    const { client } = fake({ spese_fisse_addebiti: { data: [], error: null } });
+    expect(await getUltimoRegistrato(client, 'f1')).toBeNull();
+  });
+  it('rilancia l errore', async () => {
+    const { client } = fake({ spese_fisse_addebiti: { data: null, error: new Error('boom') } });
+    await expect(getUltimoRegistrato(client, 'f1')).rejects.toThrow('boom');
   });
 });
 

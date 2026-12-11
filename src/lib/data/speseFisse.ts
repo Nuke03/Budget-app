@@ -56,6 +56,18 @@ export async function getUltimiRegistrati(supabase: SupabaseClient): Promise<Rec
   return ultimi;
 }
 
+// La data dell'ultimo addebito registrato per una voce (anche senza movimento), o null se non ce n'è.
+export async function getUltimoRegistrato(supabase: SupabaseClient, id: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('spese_fisse_addebiti')
+    .select('data')
+    .eq('spesa_fissa_id', id)
+    .order('data', { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return ((data ?? []) as { data: string }[])[0]?.data ?? null;
+}
+
 // Solo gli addebiti che hanno ancora il loro movimento.
 export async function getAddebitiRecenti(
   supabase: SupabaseClient,

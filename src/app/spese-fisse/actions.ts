@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { utenteOLogin } from '@/lib/utenteOLogin';
-import { creaSpesaFissa, modificaSpesaFissa, fermaSpesaFissa, getSpeseFisse } from '@/lib/data/speseFisse';
+import { creaSpesaFissa, modificaSpesaFissa, fermaSpesaFissa, getSpeseFisse, getUltimoRegistrato } from '@/lib/data/speseFisse';
 import { getAccounts } from '@/lib/data/accounts';
 import { getCategories } from '@/lib/data/categories';
 import { dataAddebito, FREQUENZE_FISSE, type FrequenzaFissa } from '@/lib/calculations/speseFisse';
@@ -121,23 +121,29 @@ export async function creaSpesaFissaAzione(input: SpesaFissaInput): Promise<void
   aggiorna();
 }
 
-// La modifica porta solo i campi cambiati. Se cambia il programma (frequenza, giorno, prima data) la voce
-// riparte da oggi: la sua creata_il diventa oggi, come per una voce nuova.
+// La modifica porta solo i campi cambiati. Se cambia il programma (frequenza, giorno, prima data) il ciclo
+// riparte dall'ultimo addebito già registrato (la sua creata_il): quello che si è messo da parte non si perde.
+// Senza addebiti la creata_il resta com'è.
 export async function modificaSpesaFissaAzione(id: string, input: Partial<SpesaFissaInput>): Promise<void> {
   const voce = idValido(id);
   const oggi = oggiRomaISO();
   const patch: Parameters<typeof modificaSpesaFissa>[2] = {};
+  let cambiaProgramma = false;
   if (input.nome !== undefined) patch.nome = validaNome(input.nome);
   if (input.importo !== undefined) patch.importo = importoValido(input.importo);
   if (input.frequenzaMesi !== undefined || input.giornoAddebito !== undefined || input.primoAddebito !== undefined) {
     Object.assign(patch, validaProgramma(input.frequenzaMesi, input.giornoAddebito, input.primoAddebito, oggi));
-    patch.creataIl = oggi;
+    cambiaProgramma = true;
   }
   if (input.accountId !== undefined) patch.accountId = validaId(input.accountId);
   if (input.categoriaId !== undefined) patch.categoriaId = validaId(input.categoriaId);
 
   const supabase = await createClient();
   await utenteOLogin(supabase);
+  if (cambiaProgramma) {
+    const ultimo = await getUltimoRegistrato(supabase, voce);
+    if (ultimo) patch.creataIl = ultimo;
+  }
   if (input.importiRate !== undefined) {
     // Senza una nuova frequenza le rate si contano sulla frequenza che la voce ha già.
     let frequenza: number | undefined = patch.frequenzaMesi;

@@ -4,6 +4,7 @@ const creaSpesaFissa = vi.fn<(...a: unknown[]) => Promise<string>>(async () => '
 const modificaSpesaFissa = vi.fn<(...a: unknown[]) => Promise<void>>(async () => {});
 const fermaSpesaFissa = vi.fn<(...a: unknown[]) => Promise<void>>(async () => {});
 const getSpeseFisse = vi.fn<(...a: unknown[]) => Promise<unknown[]>>(async () => []);
+const getUltimoRegistrato = vi.fn<(...a: unknown[]) => Promise<string | null>>(async () => null);
 const revalidatePath = vi.fn();
 vi.mock('next/cache', () => ({ revalidatePath: (...a: unknown[]) => revalidatePath(...a) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({}) }));
@@ -13,6 +14,7 @@ vi.mock('@/lib/data/speseFisse', () => ({
   modificaSpesaFissa: (...a: unknown[]) => modificaSpesaFissa(...a),
   fermaSpesaFissa: (...a: unknown[]) => fermaSpesaFissa(...a),
   getSpeseFisse: (...a: unknown[]) => getSpeseFisse(...a),
+  getUltimoRegistrato: (...a: unknown[]) => getUltimoRegistrato(...a),
 }));
 vi.mock('@/lib/data/accounts', () => ({ getAccounts: async () => [{ id: 'c1', nome: 'Conto' }] }));
 vi.mock('@/lib/data/categories', () => ({
@@ -136,13 +138,25 @@ describe('modificaSpesaFissaAzione', () => {
     expect(revalidatePath).toHaveBeenCalledWith('/spese-fisse');
     expect(revalidatePath).toHaveBeenCalledWith('/');
   });
-  it('cambia il programma: nuova data e giorno, e creata_il diventa oggi', async () => {
+  it('cambia il programma senza addebiti già registrati: creata_il non si manda', async () => {
+    getUltimoRegistrato.mockResolvedValue(null);
     await modificaSpesaFissaAzione('abc', { frequenzaMesi: 1, primoAddebito: '2027-01-05', giornoAddebito: 5 });
-    expect(chiamata()[2]).toEqual({ frequenzaMesi: 1, primoAddebito: '2027-01-05', giornoAddebito: 5, creataIl: '2026-12-11' });
+    expect(chiamata()[2]).toEqual({ frequenzaMesi: 1, primoAddebito: '2027-01-05', giornoAddebito: 5 });
+    expect(chiamata()[2]).not.toHaveProperty('creataIl');
   });
-  it('un input completo porta anche creata_il', async () => {
+  it('cambia il programma dopo un addebito: creata_il è la data dell ultimo addebito registrato, non oggi', async () => {
+    getUltimoRegistrato.mockResolvedValue('2026-12-15');
+    await modificaSpesaFissaAzione('abc', { frequenzaMesi: 6, primoAddebito: '2027-06-20', giornoAddebito: 20 });
+    expect(getUltimoRegistrato).toHaveBeenCalledWith(expect.anything(), 'abc');
+    expect(chiamata()[2]).toEqual({ frequenzaMesi: 6, primoAddebito: '2027-06-20', giornoAddebito: 20, creataIl: '2026-12-15' });
+  });
+  it('un input completo senza addebiti non porta creata_il', async () => {
     await modificaSpesaFissaAzione('abc', tidal);
-    expect(chiamata()[2]).toEqual({ ...tidal, creataIl: '2026-12-11' });
+    expect(chiamata()[2]).toEqual(tidal);
+  });
+  it('senza cambio di programma non si legge il registro', async () => {
+    await modificaSpesaFissaAzione('abc', { importo: 12.4 });
+    expect(getUltimoRegistrato).not.toHaveBeenCalled();
   });
   it('conto non toccato: nessun accountId nella scrittura', async () => {
     await modificaSpesaFissaAzione('abc', { importo: 12.4 });
