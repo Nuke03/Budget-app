@@ -6,6 +6,9 @@ legge questo file più i documenti citati.
 
 ## Da fare (Fabio)
 
+- Spese fisse: la migrazione 0017 (`supabase/migrations/0017_spese_fisse.sql`) va lanciata a mano nel SQL editor di Supabase, poi il test `supabase/tests/spese_fisse_0017.sql`. Deve uscire il NOTICE "spese_fisse_0017: tutti i controlli OK". Nessuno dei due è ancora stato eseguito. Senza la migrazione l'app funziona lo stesso: Home e cron delle 16:00 trattano le spese fisse come assenti.
+- Spese fisse, prova dal vivo (non ancora fatta: in fase di build non era possibile aprire il browser). Con l'account personale: Tidal, e un'assicurazione con due rate diverse sul conto riserva. Controllare il disponibile, "Oggi è uscito", la riga dello spostamento, "Ferma", e che "Annulla" su una spesa registrata da sola non la faccia tornare.
+- Agevolazioni: il fix della data DSU (commit `cdf645d`) è sullo stesso branch `fix/agevolazioni-data-dsu` e non è ancora in produzione.
 - La migrazione 0015 (`supabase/migrations/0015_agevolazioni.sql`) risulta applicata tra il 21 e il 25 novembre 2026. Se non è già stato fatto, eseguire a mano il test `supabase/tests/agevolazioni_0015.sql` (finisce con rollback).
 - La migrazione 0016 (`supabase/migrations/0016_icone_categorie.sql`, icone delle categorie) va lanciata a mano nel SQL editor di Supabase.
 - Possibile seguito di Agevolazioni e scadenze: la lezione "Gli aiuti che si chiedono" mostra sempre "Per esempio"; collegarla ai numeri di chi legge (ISEE valido, voci da controllare) aggiungerebbe letture a Impara, appena alleggerita.
@@ -366,6 +369,18 @@ Le note rimandate della pulizia e le rifiniture di fumetti e rientri sono fatte.
 - **Home e P.IVA** (commit `68bdb24` e `a2c2f25`): le scadenze si creano anche dalla Home, la riga "P.IVA non letta" compare solo a chi usa la P.IVA guidata, la domanda "La riporto indietro?" resta in coda anche se si lascia lo Storico subito, due domande vicine restano due, una risposta persa mostra "Non so se è stato salvato. Controlla nello Storico prima di riprovare.", la soglia del reddito irregolare ha il suo test.
 - **Disponibile negativo**: chiuso senza frase nuova. La Home dice già "Fino al <data> conviene spendere solo per il necessario."
 - **Riconciliazione e versamenti** (commit `6ef0953`): il codice è pronto. Il controllo nel database è attivo con la 0014 (lanciata il 21 novembre 2026).
+
+### Spese fisse (11 dicembre 2026)
+
+Spec: `docs/superpowers/specs/2026-12-11-spese-fisse-design.md`. Pagina: Altro → Spese fisse (`/spese-fisse`). Migrazione 0017 da lanciare (vedi "Da fare"). Cosa c'è ora:
+- Ogni voce ricorda il suo giorno: una voce del 31 cade all'ultimo giorno dei mesi più corti e torna al 31.
+- Mensile: l'intera cifra esce dal disponibile prima dell'addebito. Ogni 2 o più mesi: una quota ogni mese.
+- Voce su un conto fuori dal disponibile: la Home chiede di spostare la rata del mese ("Tra N mesi arriva …: sposta … sul …"). Una notifica del telefono per voce al mese, il primo giorno in cui c'è da spostare.
+- Se la Home deve mostrare sia un rientro sia una spesa fissa da spostare, mostra prima il rientro.
+- Modificare frequenza o giorno riparte la voce da oggi. Le altre modifiche tengono il calendario.
+- Spese uscite da sole: "Oggi è uscito" sulla Home, con correzione dell'importo.
+
+Stato: build completato, test automatici e tsc verdi (eccetto il test piva già noto). Non ancora provato nel browser né sul telefono.
 
 ## Come lavorare per risparmiare token
 
