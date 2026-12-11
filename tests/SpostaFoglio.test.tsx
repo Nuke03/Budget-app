@@ -136,4 +136,13 @@ describe('SpostaFoglio: per una spesa fissa', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     expect(onFatto).not.toHaveBeenCalled();
   });
+
+  it('con spesaFissaId il conto di arrivo è fisso e non si sceglie', async () => {
+    const { onFatto } = apri({ spesaFissaId: 'a', iniziale: { daAccountId: 'c1', aAccountId: 'c2', importo: 5 } });
+    expect(screen.queryByRole('radiogroup', { name: 'A' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('conto-fisso')).toHaveTextContent('Risparmio');
+    fireEvent.click(screen.getByRole('button', { name: 'Sposta' }));
+    await waitFor(() => expect(onFatto).toHaveBeenCalled());
+    expect(spostaFissaMock).toHaveBeenCalledWith({}, expect.objectContaining({ spesaFissaId: 'a', daAccountId: 'c1' }));
+  });
 });

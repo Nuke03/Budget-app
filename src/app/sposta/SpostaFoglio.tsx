@@ -81,7 +81,18 @@ export function SpostaFoglio({
       <div className="flex flex-col gap-4 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <p className="text-[15px] text-ink-2">Sono sempre soldi tuoi: cambiano solo conto.</p>
         <SceltePill legenda="Da" opzioni={opzioni(personali)} valore={da} onChange={setDa} />
-        <SceltePill legenda="A" opzioni={opzioni(opzioniA)} valore={a} onChange={setAScelto} />
+        {spesaFissaId ? (
+          // Lo spostamento di una spesa fissa va sempre sul conto della voce: non si sceglie.
+          <p className="text-[15px]">
+            <span className="text-[13px] text-ink-2">A</span>
+            <br />
+            <b data-testid="conto-fisso" className="font-semibold">
+              {conti.find((c) => c.id === iniziale?.aAccountId)?.nome ?? 'Il conto della spesa fissa'}
+            </b>
+          </p>
+        ) : (
+          <SceltePill legenda="A" opzioni={opzioni(opzioniA)} valore={a} onChange={setAScelto} />
+        )}
         <label className="flex flex-col gap-1.5 text-[13px] text-ink-2">
           Importo
           <input
