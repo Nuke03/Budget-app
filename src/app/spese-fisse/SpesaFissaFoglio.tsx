@@ -145,11 +145,10 @@ export function SpesaFissaFoglio({
         }
         importi.push(alCentesimo(r));
       }
-      // Rate tutte uguali all'importo: la voce resta semplice.
-      if (importi.some((r) => r !== importoPulito)) {
-        importiRate = importi;
-        importoVoce = importi[0];
-      }
+      // Rate tutte uguali: la voce resta semplice. In modifica non c'è il campo Importo: l'importo è la prima rata.
+      const base = voce ? importi[0] : importoPulito;
+      if (importi.some((r) => r !== base)) importiRate = importi;
+      importoVoce = voce || importiRate ? importi[0] : importoPulito;
     }
 
     const nuovoConto = contoId === '' ? null : contoId;
@@ -225,9 +224,11 @@ export function SpesaFissaFoglio({
       <Campo etichetta="Nome">
         <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={60} placeholder="Per esempio Tidal" className={CLASSE_CAMPO} />
       </Campo>
-      <Campo etichetta="Importo">
-        <input inputMode="decimal" placeholder="Per esempio 10,99" value={importo} onChange={(e) => setImporto(e.target.value)} className={CLASSE_CAMPO} />
-      </Campo>
+      {voce && conRate ? null : (
+        <Campo etichetta="Importo">
+          <input inputMode="decimal" placeholder="Per esempio 10,99" value={importo} onChange={(e) => setImporto(e.target.value)} className={CLASSE_CAMPO} />
+        </Campo>
+      )}
       <div className="flex flex-col gap-1.5">
         <p className="text-[13px] text-ink-2">Ogni quanto esce?</p>
         <SceltePill legenda="Ogni quanto esce?" opzioni={FREQUENZE} valore={String(frequenza)} onChange={cambiaFrequenza} scorrevole />
@@ -243,7 +244,7 @@ export function SpesaFissaFoglio({
       )}
       {conRate ? (
         <div className="flex flex-col gap-3">
-          <p className="text-[13px] text-ink-2">Se le rate sono diverse, scrivi l&apos;importo di ognuna.</p>
+          <p className="text-[13px] text-ink-2">{voce ? "Scrivi l'importo di ogni rata." : "Se le rate sono diverse, scrivi l'importo di ognuna."}</p>
           {Array.from({ length: nRate }, (_, i) => (
             <Campo key={i} etichetta={`${i + 1}ª rata`}>
               <input

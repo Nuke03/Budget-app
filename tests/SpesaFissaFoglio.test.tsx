@@ -343,6 +343,40 @@ describe('SpesaFissaFoglio, modifica', () => {
     expect(modifica).toHaveBeenCalledWith('v2', { importiRate: [200, 190], importo: 200 });
   });
 
+  it('voce a rate in modifica: il campo Importo non si vede, ci sono solo le rate', () => {
+    monta({ voce: assicurazione });
+    expect(screen.queryByLabelText('Importo')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('1ª rata')).toBeInTheDocument();
+  });
+
+  it('voce a rate: cambiare la prima rata manda le rate nuove e l importo è la prima rata salvata', async () => {
+    const { onSalvato } = monta({ voce: assicurazione });
+    scrivi('1ª rata', '200'); // la rata in arrivo è la salvata per seconda: 190 -> 200
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    expect(modifica).toHaveBeenCalledWith('v2', { importiRate: [230, 200], importo: 230 });
+  });
+
+  it('voce a rate: rate rese tutte uguali diventano una voce semplice con quell importo', async () => {
+    const { onSalvato } = monta({ voce: assicurazione });
+    scrivi('1ª rata', '210');
+    scrivi('2ª rata', '210');
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    expect(modifica).toHaveBeenCalledWith('v2', { importiRate: null, importo: 210 });
+  });
+
+  it('voce senza rate portata a 6 mesi: le rate si scrivono una per una', async () => {
+    const { onSalvato } = monta({ voce: tidal });
+    fireEvent.click(screen.getByRole('radio', { name: 'Ogni 6 mesi' }));
+    expect(screen.queryByLabelText('Importo')).not.toBeInTheDocument();
+    scrivi('Data del prossimo addebito', '2027-05-20');
+    scrivi('2ª rata', '20');
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    expect(modifica).toHaveBeenCalledWith('v1', expect.objectContaining({ frequenzaMesi: 6, importo: 10.99, importiRate: [10.99, 20] }));
+  });
+
   it('voce a rate, nuova data: riparte da quella data con le rate come mostrate', async () => {
     const { onSalvato } = monta({ voce: assicurazione });
     scrivi('Data del prossimo addebito', '2027-04-01');
