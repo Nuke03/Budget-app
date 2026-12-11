@@ -126,6 +126,11 @@ export function StoricoVista({
                       icona={t.categoriaId ? iconaByCategoryId.get(t.categoriaId) : null}
                     />
                     <span className="min-w-0 flex-1 truncate">{t.descrizione || '(senza descrizione)'}</span>
+                    {t.spesaFissaId ? (
+                      <span className="shrink-0 rounded-full bg-brand-tint px-2 py-0.5 text-[11px] font-semibold text-ink-2">
+                        fissa
+                      </span>
+                    ) : null}
                     <span className={`num shrink-0 ${t.tipo === 'income' ? 'font-semibold text-brand-dark' : ''}`}>
                       {t.tipo === 'income' ? '+' : '−'}
                       {formatEuro(t.importo)}

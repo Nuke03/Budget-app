@@ -407,4 +407,68 @@ describe('AddTransactionForm - obiettivo scelto dalla categoria', () => {
     expect(screen.getByRole('button', { name: 'Bolletta luce' })).toHaveAttribute('aria-pressed', 'false');
     assertNessunaParolaVietata(container);
   });
+
+  describe('doppione di una spesa fissa', () => {
+    const fisse = [{ nome: 'Tidal', accountId: 'acc-1', importo: 10.99, data: '2026-11-15' }];
+    const apri = (extra: Partial<React.ComponentProps<typeof AddTransactionForm>> = {}) =>
+      render(
+        <AddTransactionForm
+          categories={categories}
+          accounts={accounts}
+          veloce
+          contoIniziale="acc-1"
+          oggi="2026-11-15"
+          fisseRegistrate={fisse}
+          onSubmit={vi.fn()}
+          {...extra}
+        />
+      );
+    const scrivi = (v: string) => fireEvent.change(screen.getByLabelText('Importo'), { target: { value: v } });
+
+    it('stesso conto e stesso importo oggi: avviso, e si può ancora salvare', () => {
+      apri();
+      expect(screen.queryByText(/già registrato/)).not.toBeInTheDocument();
+      scrivi('10.99');
+      expect(screen.getByText('Tidal è già registrato (oggi).')).toBeInTheDocument();
+      expect(screen.getByText('Salva')).not.toBeDisabled();
+    });
+
+    it('ieri e l\'altro ieri', () => {
+      apri({ fisseRegistrate: [{ ...fisse[0], data: '2026-11-14' }] });
+      scrivi('10.99');
+      expect(screen.getByText('Tidal è già registrato (ieri).')).toBeInTheDocument();
+    });
+
+    it('l\'altro ieri', () => {
+      apri({ fisseRegistrate: [{ ...fisse[0], data: '2026-11-13' }] });
+      scrivi('10.99');
+      expect(screen.getByText('Tidal è già registrato (l\'altro ieri).')).toBeInTheDocument();
+    });
+
+    it('più di 2 giorni fa: niente avviso', () => {
+      apri({ fisseRegistrate: [{ ...fisse[0], data: '2026-11-12' }] });
+      scrivi('10.99');
+      expect(screen.queryByText(/già registrato/)).not.toBeInTheDocument();
+    });
+
+    it('importo diverso: niente avviso', () => {
+      apri();
+      scrivi('10.98');
+      expect(screen.queryByText(/già registrato/)).not.toBeInTheDocument();
+    });
+
+    it('conto diverso o contanti: niente avviso', () => {
+      apri({ fisseRegistrate: [{ ...fisse[0], accountId: 'altro' }] });
+      scrivi('10.99');
+      expect(screen.queryByText(/già registrato/)).not.toBeInTheDocument();
+    });
+
+    it('un\'entrata non è un doppione', () => {
+      apri();
+      scrivi('10.99');
+      fireEvent.click(screen.getByText('Spesa'));
+      fireEvent.click(screen.getByText('Entrata'));
+      expect(screen.queryByText(/già registrato/)).not.toBeInTheDocument();
+    });
+  });
 });

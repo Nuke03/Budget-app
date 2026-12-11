@@ -102,6 +102,18 @@ describe('loadHomeData: spese fisse', () => {
     ]);
   });
 
+  it('fisseRegistrate: nome, conto della voce, importo e data degli addebiti recenti col movimento', async () => {
+    const d = await loadHomeData(
+      db({
+        spese_fisse: [tidal],
+        spese_fisse_addebiti: [addebito({}), addebito({ id: 'ad4', data: '2026-11-14', transaction_id: null })],
+      }).client,
+      TODAY,
+      null
+    );
+    expect(d.fisseRegistrate).toEqual([{ nome: 'Tidal', accountId: 'cor', importo: 10.99, data: '2026-11-15' }]);
+  });
+
   it('un addebito con il movimento cancellato non compare', async () => {
     const d = await loadHomeData(db({ spese_fisse: [tidal], spese_fisse_addebiti: [addebito({ transaction_id: null })] }).client, TODAY, null);
     expect(d.usciteOggi).toEqual([]);

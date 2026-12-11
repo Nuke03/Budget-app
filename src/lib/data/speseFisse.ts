@@ -72,6 +72,23 @@ export async function getAddebitiRecenti(
   }));
 }
 
+// Quali movimenti sono nati da una spesa fissa: per ognuno la voce e la data dell'addebito.
+// `da` vuoto = tutto il registro.
+export async function getMovimentiDelleFisse(
+  supabase: SupabaseClient,
+  da: string
+): Promise<Record<string, { spesaFissaId: string; data: string }>> {
+  let q = supabase.from('spese_fisse_addebiti').select('spesa_fissa_id, data, transaction_id').not('transaction_id', 'is', null);
+  if (da) q = q.gte('data', da);
+  const { data, error } = await q;
+  if (error) throw error;
+  const per: Record<string, { spesaFissaId: string; data: string }> = {};
+  for (const r of (data ?? []) as { spesa_fissa_id: string; data: string; transaction_id: string }[]) {
+    per[r.transaction_id] = { spesaFissaId: r.spesa_fissa_id, data: r.data };
+  }
+  return per;
+}
+
 // Registra gli addebiti dovuti fino a oggi; torna quanti ne ha creati. Un errore su una voce
 // (es. conto archiviato) non ferma le altre. Se non legge voci o registro, lancia: chi chiama decide.
 export async function registraDovuti(supabase: SupabaseClient, oggi: string): Promise<number> {

@@ -185,6 +185,8 @@ export interface HomeData {
   fisseDaSpostare: { voceId: string; nome: string; accountId: string; rata: number }[];
   // Le spese fisse uscite da sola negli ultimi giorni, col loro movimento ancora in piedi.
   usciteOggi: { nome: string; importo: number; transactionId: string }[];
+  // Gli stessi addebiti col conto della voce e la data: il modulo di aggiunta li confronta per avvisare di un doppione.
+  fisseRegistrate: { nome: string; accountId: string | null; importo: number; data: string }[];
   // I rientri verso i conti con quanto è maturato, spostato e resta da spostare (vuoti se non si leggono).
   rientriConti: SituazioneRientroConto[];
   // I rientri personali (tutti), per le righe di Cassetti e Conti; vuoti se non si leggono.
@@ -735,6 +737,10 @@ export async function loadHomeBase(
     usciteOggi: addebitiRecenti.flatMap((a) => {
       const v = speseFisse?.voci.find((x) => x.id === a.spesaFissaId);
       return v ? [{ nome: v.nome, importo: a.importo, transactionId: a.transactionId }] : [];
+    }),
+    fisseRegistrate: addebitiRecenti.flatMap((a) => {
+      const v = speseFisse?.voci.find((x) => x.id === a.spesaFissaId);
+      return v ? [{ nome: v.nome, accountId: v.accountId, importo: a.importo, data: a.data }] : [];
     }),
     rientriConti,
     rientri,

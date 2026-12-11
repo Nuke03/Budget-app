@@ -35,6 +35,7 @@ export default async function HomePage() {
       riservaFisse={data.riservati.fisse}
       fisseDaSpostare={data.fisseDaSpostare}
       usciteOggi={data.usciteOggi}
+      fisseRegistrate={data.fisseRegistrate}
       rientriConti={data.rientriConti}
       rientri={data.rientri}
       notificheAttive={data.notificheAttive}

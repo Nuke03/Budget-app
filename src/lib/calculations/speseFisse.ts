@@ -46,11 +46,29 @@ export function dataAddebito(
   return scrivi(new Date(mese.getFullYear(), mese.getMonth(), Math.min(voce.giornoAddebito, lastDayOfMonth(mese).getDate())));
 }
 
+// Quale rata (0, 1, 2 ...) cade nella data: i mesi dal primo addebito diviso la frequenza.
+function indiceRata(voce: Pick<SpesaFissa, 'primoAddebito' | 'frequenzaMesi'>, data: string): number {
+  return Math.round(differenceInCalendarMonths(leggi(data), leggi(voce.primoAddebito)) / voce.frequenzaMesi);
+}
+
 export function importoAddebito(voce: SpesaFissa, data: string): number {
   if (!voce.importiRate || voce.importiRate.length === 0) return voce.importo;
   const n = voce.importiRate.length;
-  const k = Math.round(differenceInCalendarMonths(leggi(data), leggi(voce.primoAddebito)) / voce.frequenzaMesi);
-  return voce.importiRate[((k % n) + n) % n];
+  return voce.importiRate[((indiceRata(voce, data) % n) + n) % n];
+}
+
+// Cosa mandare alla voce per usare `importo` anche le prossime volte: con le rate cambia solo la rata
+// di quella data (e `importo` resta la prima rata), senza rate cambia l'importo.
+export function modificaPerNuovoImporto(
+  voce: SpesaFissa,
+  data: string,
+  importo: number
+): { importo: number; importiRate?: number[] } {
+  if (!voce.importiRate || voce.importiRate.length === 0) return { importo };
+  const n = voce.importiRate.length;
+  const rate = [...voce.importiRate];
+  rate[((indiceRata(voce, data) % n) + n) % n] = importo;
+  return { importiRate: rate, importo: rate[0] };
 }
 
 // Fine del periodo in cui la voce può ancora addebitare, o null se senza fine.

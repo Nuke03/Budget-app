@@ -47,6 +47,22 @@ const NESSUN_ID: string[] = [];
 type StoricoRiga = Pick<Transaction, 'descrizione' | 'categoriaId' | 'data' | 'tipo'>;
 const NESSUNO_STORICO: StoricoRiga[] = [];
 
+// Una spesa fissa registrata da sola negli ultimi giorni (col conto della voce): serve ad avvisare di un doppione.
+export interface FissaRegistrata {
+  nome: string;
+  accountId: string | null;
+  importo: number;
+  data: string;
+}
+
+function giorniPrima(oggi: string, n: number): string {
+  const d = new Date(`${oggi}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+const NESSUNA_FISSA: FissaRegistrata[] = [];
+
 type Pezzo = 'tipo' | 'spazio' | 'conto' | 'categoria';
 
 // Lo spazio (Personale o Casa) lo decide chi apre il modulo: qui si mostra e, se ce n'è più d'uno, si cambia.
@@ -89,6 +105,7 @@ export function AddTransactionForm({
   bloccato = false,
   erroreMessaggio,
   tipoFisso = false,
+  fisseRegistrate = NESSUNA_FISSA,
 }: {
   categories: Category[];
   accounts: Account[];
@@ -125,6 +142,8 @@ export function AddTransactionForm({
   erroreMessaggio?: string;
   // Modifica di una spesa che non può diventare un'entrata (es. pagata con la carta personale).
   tipoFisso?: boolean;
+  // Le spese fisse registrate da sole negli ultimi 3 giorni: se questa spesa è la stessa (conto e importo), si avvisa. Si può salvare lo stesso.
+  fisseRegistrate?: FissaRegistrata[];
 }) {
   const [tipo, setTipo] = useState<TransactionTipo>(initial?.tipo ?? tipoIniziale ?? 'expense');
   const [importo, setImporto] = useState(initial ? String(initial.importo) : importoIniziale);
@@ -236,6 +255,23 @@ export function AddTransactionForm({
       ? !inCorso
       : importo.trim() !== '' && !Number.isNaN(importoNumerico) && importoNumerico > 0 && !contoMancante && !inCorso
     : importo.trim() !== '' && !Number.isNaN(importoNumerico) && descrizione.trim() !== '' && !contoMancante;
+
+  const doppione =
+    tipo === 'expense' && importoNumerico > 0
+      ? fisseRegistrate.find(
+          (f) =>
+            f.accountId === accountId &&
+            Math.round(f.importo * 100) === Math.round(importoNumerico * 100) &&
+            f.data <= oggi &&
+            f.data >= giorniPrima(oggi, 2)
+        )
+      : undefined;
+  const avvisoDoppione = doppione ? (
+    <p role="status" className="text-center text-sm font-medium text-ink-2">
+      {doppione.nome} è già registrato (
+      {doppione.data === oggi ? 'oggi' : doppione.data === giorniPrima(oggi, 1) ? 'ieri' : "l'altro ieri"}).
+    </p>
+  ) : null;
 
   const nuovoGoalImportoNumerico = Number(nuovoGoalImporto);
   const isNuovoGoalValido =
@@ -362,6 +398,8 @@ export function AddTransactionForm({
             </span>
           ))}
         </div>
+
+        {avvisoDoppione}
 
         {pezzoAperto === 'tipo' && (
           <div role="group" aria-label="Tipo" className="flex flex-wrap justify-center gap-2">
@@ -634,6 +672,8 @@ export function AddTransactionForm({
           <span className="text-2xl font-bold text-muted">€</span>
         </div>
       </label>
+
+      {avvisoDoppione}
 
       <label className="flex flex-col gap-1.5 text-sm font-medium text-muted">
         Descrizione

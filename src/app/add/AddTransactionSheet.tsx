@@ -14,7 +14,7 @@ import type { CasaAggiunta } from '@/lib/loadCasaData';
 import type { Account, BudgetGoal, Category, Transaction, TransactionTipo } from '@/lib/types';
 import { FoglioInferiore } from '../FoglioInferiore';
 import { PromptQuota, contoDaCuiSpostare } from '../piva/PromptQuota';
-import { AddTransactionForm } from './AddTransactionForm';
+import { AddTransactionForm, type FissaRegistrata } from './AddTransactionForm';
 import { AvvisoFondiFoglio } from './AvvisoFondiFoglio';
 import { LezioneFoglio } from './LezioneFoglio';
 import { DomandaRientroFoglio } from '../rientri/DomandaRientroFoglio';
@@ -82,6 +82,7 @@ export function AddTransactionSheet({
   modoIniziale = 'ricorda',
   meUserId,
   storico,
+  fisseRegistrate,
   piva = null,
   iniziale,
   onAccantonato,
@@ -101,6 +102,8 @@ export function AddTransactionSheet({
   meUserId?: string;
   // Le spese passate, da cui indovinare la categoria. Dove non c'è, nessun suggerimento.
   storico?: Pick<Transaction, 'descrizione' | 'categoriaId' | 'data' | 'tipo'>[];
+  // Le spese fisse uscite da sole negli ultimi 3 giorni: solo il modulo personale avvisa di un doppione.
+  fisseRegistrate?: FissaRegistrata[];
   // Solo per chi ha la P.IVA guidata: un'entrata nella categoria del fatturato propone la quota delle tasse.
   piva?: {
     categoriaFatturatoId: string;
@@ -351,6 +354,7 @@ export function AddTransactionSheet({
           categoriaIniziale={iniziale?.categoriaId}
           veloce
           storico={storico}
+          fisseRegistrate={fisseRegistrate}
           contoIniziale={leggiConto('personale')}
           spazio={spazio}
           importoIniziale={importoBozza}

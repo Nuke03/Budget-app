@@ -54,6 +54,8 @@ export interface Transaction {
   origine?: 'riconciliazione' | null;
   userId?: string;
   stima: boolean;
+  // La spesa fissa che l'ha registrata da sola (letta dal registro); assente o null se l'hai segnata tu.
+  spesaFissaId?: string | null;
 }
 
 export interface PivaSettings {

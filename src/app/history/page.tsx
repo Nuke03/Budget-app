@@ -17,6 +17,9 @@ import { annullaAccantonamento, getAccantonamenti } from '@/lib/data/piva';
 import { getAccounts, getContiArchiviati } from '@/lib/data/accounts';
 import { annullaSpostamento, getSpostamenti } from '@/lib/data/spostamenti';
 import { getOpenGoals, createGoal } from '@/lib/data/goals';
+import { getMovimentiDelleFisse, getSpeseFisse } from '@/lib/data/speseFisse';
+import { importoAddebito, modificaPerNuovoImporto, type SpesaFissa } from '@/lib/calculations/speseFisse';
+import { modificaSpesaFissaAzione } from '../spese-fisse/actions';
 import { filterTransactionsByPeriodo, type Periodo } from '@/lib/calculations/filterTransactionsByPeriodo';
 import { useEliminaConAnnulla } from '../AnnullaProvider';
 import { FoglioInferiore } from '../FoglioInferiore';
@@ -37,6 +40,13 @@ export default function HistoryPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [contiArchiviati, setContiArchiviati] = useState<{ id: string; nome: string }[]>([]);
   const [goals, setGoals] = useState<BudgetGoal[]>([]);
+  // Le spese fisse e quali movimenti vengono da loro (col giorno dell'addebito): un di più, se non si leggono lo Storico resta intero.
+  const [voci, setVoci] = useState<SpesaFissa[]>([]);
+  const [legamiFisse, setLegamiFisse] = useState<Record<string, { spesaFissaId: string; data: string }>>({});
+  // Dopo aver cambiato l'importo di un movimento di una spesa fissa: la domanda se usarlo anche le prossime volte.
+  const [domandaFissa, setDomandaFissa] = useState<{ voce: SpesaFissa; data: string; importo: number } | null>(null);
+  const [fissaInCorso, setFissaInCorso] = useState(false);
+  const [fissaFallita, setFissaFallita] = useState(false);
   const [righeNeutre, setRigheNeutre] = useState<RigaNeutra[]>([]);
   const [righeTasse, setRigheTasse] = useState<RigaNeutra[]>([]);
   const [spostamenti, setSpostamenti] = useState<Spostamento[]>([]);
@@ -79,6 +89,7 @@ export default function HistoryPage() {
     const spostamentiInCorso = getSpostamenti(supabase, da || undefined).catch(() => [] as Spostamento[]);
     // Anche i nomi dei conti archiviati, per uno spostamento da o verso di loro.
     const archiviatiInCorso = getContiArchiviati(supabase).catch(() => [] as { id: string; nome: string }[]);
+    const fisseInCorso = Promise.all([getSpeseFisse(supabase), getMovimentiDelleFisse(supabase, da)]).catch(() => null);
     const [tx, cats, accs, openGoals] = await Promise.all([
       getTransactions(supabase, PERSONALE, { da }),
       getCategories(supabase),
@@ -92,6 +103,11 @@ export default function HistoryPage() {
     setGoals(openGoals);
     setLetteDal(da);
     setCaricato(true);
+    const fisseLette = await fisseInCorso;
+    if (lettura === ultimaLettura.current) {
+      setVoci(fisseLette?.[0] ?? []);
+      setLegamiFisse(fisseLette?.[1] ?? {});
+    }
     const archiviatiLetti = await archiviatiInCorso;
     if (lettura === ultimaLettura.current) setContiArchiviati(archiviatiLetti);
     const spostamentiLetti = await spostamentiInCorso;
@@ -290,6 +306,7 @@ export default function HistoryPage() {
     descrizione: string;
   }) {
     if (!editingTransaction) return;
+    const modificato = editingTransaction;
     // Una sola rpc con tutti i campi: riga e saldi cambiano insieme o per niente.
     await modificaMovimento(createClient(), editingTransaction.id, {
       ...payload,
@@ -297,11 +314,37 @@ export default function HistoryPage() {
       nota: editingTransaction.nota,
     });
     setEditingTransaction(null);
+    // Un movimento di una spesa fissa col suo importo cambiato: si chiede se vale anche per le prossime volte.
+    const legame = legamiFisse[modificato.id];
+    const voce = legame ? voci.find((v) => v.id === legame.spesaFissaId && v.stato === 'attiva') : undefined;
+    if (voce && legame && Math.round(payload.importo * 100) !== Math.round(importoAddebito(voce, legame.data) * 100)) {
+      setFissaFallita(false);
+      setDomandaFissa({ voce, data: legame.data, importo: payload.importo });
+    }
     await refresh();
   }
 
+  // Sì: la voce usa il nuovo importo (con le rate, solo la rata di quel giorno).
+  async function usaAncheDopo() {
+    if (!domandaFissa || fissaInCorso) return;
+    setFissaInCorso(true);
+    setFissaFallita(false);
+    try {
+      await modificaSpesaFissaAzione(domandaFissa.voce.id, modificaPerNuovoImporto(domandaFissa.voce, domandaFissa.data, domandaFissa.importo));
+    } catch {
+      setFissaFallita(true);
+      setFissaInCorso(false);
+      return;
+    }
+    setDomandaFissa(null);
+    setFissaInCorso(false);
+    await refresh(letteDalRef.current).catch(() => {});
+  }
+
   const transactionsFiltrate = filterTransactionsByPeriodo(
-    transactions.filter((t) => !nascoste.has(t.id)),
+    transactions
+      .filter((t) => !nascoste.has(t.id))
+      .map((t) => (legamiFisse[t.id] ? { ...t, spesaFissaId: legamiFisse[t.id].spesaFissaId } : t)),
     periodo,
     new Date(),
     rangePersonalizzato
@@ -367,6 +410,25 @@ export default function HistoryPage() {
               Sì
             </button>
             <button type="button" onClick={() => setQuotaDaRiportare(null)} disabled={riportoInCorso} className={CLASSE_NEUTRO}>
+              No
+            </button>
+          </div>
+        </FoglioInferiore>
+      ) : null}
+
+      {domandaFissa ? (
+        <FoglioInferiore titolo={domandaFissa.voce.nome} onClose={() => !fissaInCorso && setDomandaFissa(null)}>
+          <div className="flex flex-col gap-3 px-5 pb-5">
+            <p className="num text-[15px]">Usa {euroInFrase(domandaFissa.importo)} anche le prossime volte?</p>
+            {fissaFallita ? (
+              <p role="alert" className="text-[15px] font-medium text-danger">
+                Non è riuscito. Riprova.
+              </p>
+            ) : null}
+            <button type="button" onClick={() => void usaAncheDopo()} disabled={fissaInCorso} className={CLASSE_PRIMARIO}>
+              Sì
+            </button>
+            <button type="button" onClick={() => setDomandaFissa(null)} disabled={fissaInCorso} className={CLASSE_NEUTRO}>
               No
             </button>
           </div>

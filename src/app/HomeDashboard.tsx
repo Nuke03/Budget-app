@@ -7,6 +7,7 @@ import { euroInFrase, formatEuro, nomeMese } from '@/lib/format';
 import { CoverHeader } from './CoverHeader';
 import { GiroBarra } from './fumetti/GiroBarra';
 import { AddTransactionSheet } from './add/AddTransactionSheet';
+import type { FissaRegistrata } from './add/AddTransactionForm';
 import { SpostaFoglio } from './sposta/SpostaFoglio';
 import { RimettiARateFoglio, type DestinazioneRientro } from './rientri/RimettiARateFoglio';
 import { contoDaCuiSpostare } from './piva/PromptQuota';
@@ -71,6 +72,7 @@ export function HomeDashboard({
   riservaFisse = 0,
   fisseDaSpostare = [],
   usciteOggi = [],
+  fisseRegistrate = [],
   rientriConti = [],
   rientri = [],
   notificheAttive = null,
@@ -105,6 +107,8 @@ export function HomeDashboard({
   fisseDaSpostare?: { voceId: string; nome: string; accountId: string; rata: number }[];
   // Le spese fisse uscite da sole negli ultimi giorni.
   usciteOggi?: UscitaFissa[];
+  // Le stesse, col conto della voce: il modulo di aggiunta avvisa se si sta segnando la stessa spesa.
+  fisseRegistrate?: FissaRegistrata[];
   // I rientri verso i conti risparmio: da qui il foglio "Sposta" si apre già compilato.
   rientriConti?: SituazioneRientroConto[];
   // Tutti i rientri personali: da qui quanto resta da rimettere in un cassetto.
@@ -384,6 +388,7 @@ export function HomeDashboard({
         contiPersonali={accounts}
         meUserId={meUserId}
         storico={storico}
+        fisseRegistrate={fisseRegistrate}
         piva={
           piva
             ? {
