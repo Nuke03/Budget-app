@@ -8,7 +8,7 @@ export interface Notifica {
   url: string;
   // Solo per 'scadenza': il segno di già avvisato delle scadenze raggruppate (l'ultima del gruppo).
   marcatoreScadenza?: string;
-  // Solo per 'fissa': "{voceId}:{yyyy-MM}", scritto come già avvisato.
+  // Solo per 'fissa': il valore da scrivere come già avvisato (vedi marcatoreFisse).
   marcatoreFissa?: string;
 }
 
@@ -22,6 +22,19 @@ export interface ScadenzaVicina {
 // avvisato una volta non si ripete. Così una notifica copre tutte le scadenze della settimana.
 export function marcatoreScadenze(scadenze: ScadenzaVicina[]): string | null {
   return scadenze.length === 0 ? null : scadenze[scadenze.length - 1].id;
+}
+
+// Una colonna sola ricorda le spese fisse già avvisate: "{yyyy-MM}:{id1},{id2}". Vale solo nel mese di oggi
+// (a mese nuovo si ricomincia, una rata si sposta ogni mese); un valore illeggibile conta come vuoto.
+export function vociAvvisateNelMese(valore: string | null, oggi: string): string[] {
+  if (!valore) return [];
+  const i = valore.indexOf(':');
+  if (i < 0 || valore.slice(0, i) !== oggi.slice(0, 7)) return [];
+  return valore.slice(i + 1).split(',').filter((id) => id !== '');
+}
+
+export function marcatoreFisse(oggi: string, ids: string[]): string {
+  return `${oggi.slice(0, 7)}:${ids.join(',')}`;
 }
 
 // Tutte le date sono giorni di calendario Europe/Rome 'YYYY-MM-DD'; i mesi 'YYYY-MM-01'.
@@ -41,9 +54,9 @@ export interface StatoPersona {
   // Le scadenze P.IVA non pagate né nascoste nei prossimi 7 giorni, dalla prima all'ultima (vuoto se la P.IVA è spenta).
   scadenze: ScadenzaVicina[];
   ultimaScadenzaAvvisata: string | null;
-  // La spesa fissa più vicina con una rata da spostare, col marcatore "{voceId}:{yyyy-MM}" (null se non c'è).
-  fissaDaSpostare: { marcatore: string; testo: string } | null;
-  ultimaSpesaFissaAvvisata: string | null;
+  // La spesa fissa più vicina con una rata da spostare e non ancora avvisata questo mese (null se non c'è).
+  // `marcatore` è il nuovo valore da scrivere: le voci già avvisate nel mese più questa.
+  fissaDaSpostare: { voceId: string; testo: string; marcatore: string } | null;
 }
 
 const GIORNI_SCADENZA_PREAVVISO = 7;
@@ -126,12 +139,12 @@ export function decidiNotifica(p: StatoPersona, oggi: string): Notifica | null {
   }
 
   const f = p.fissaDaSpostare;
-  if (f && f.marcatore !== p.ultimaSpesaFissaAvvisata) {
+  if (f) {
     return {
       tipo: 'fissa',
       titolo: TITOLO,
       testo: f.testo,
-      url: `/?sposta=fissa-${f.marcatore.slice(0, f.marcatore.lastIndexOf(':'))}`,
+      url: `/?sposta=fissa-${f.voceId}`,
       marcatoreFissa: f.marcatore,
     };
   }

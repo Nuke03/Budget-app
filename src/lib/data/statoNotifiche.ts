@@ -15,7 +15,7 @@ import {
   riservaSpeseFisse,
   testoSpostaFissa,
 } from '@/lib/calculations/speseFisse';
-import type { StatoPersona } from '@/lib/calculations/supporto/notifiche';
+import { marcatoreFisse, vociAvvisateNelMese, type StatoPersona } from '@/lib/calculations/supporto/notifiche';
 import type { Household, HouseholdMember } from '@/lib/types';
 
 // Lato server, con il client `service_role` passato da fuori: questo modulo non crea client e non
@@ -143,8 +143,8 @@ async function fisseDaSpostarePerUtente(
   admin: SupabaseClient,
   utenti: string[],
   oggi: string,
-): Promise<{ fisse: Map<string, { marcatore: string; testo: string }>; ultimaAvvisata: Map<string, string | null> }> {
-  const out = new Map<string, { marcatore: string; testo: string }>();
+): Promise<{ fisse: Map<string, { voceId: string; testo: string; marcatore: string }>; ultimaAvvisata: Map<string, string | null> }> {
+  const out = new Map<string, { voceId: string; testo: string; marcatore: string }>();
   const ultimaAvvisata = new Map<string, string | null>();
   try {
     // Colonna della migrazione 0017: letta a parte, così senza migrazione il resto del cron non si ferma.
@@ -230,12 +230,15 @@ async function fisseDaSpostarePerUtente(
             return conto && prossimo ? [{ f, conto, prossimo }] : [];
           })
           .sort((x, y) => x.prossimo.localeCompare(y.prossimo));
-        // Una colonna sola ricorda l'ultima avvisata: si prende la prima che non lo è ancora.
-        const scelta = candidate
-          .map((c) => ({ ...c, marcatore: `${c.f.voce.id}:${c.prossimo.slice(0, 7)}` }))
-          .find((c) => c.marcatore !== ultimaAvvisata.get(userId));
+        // La colonna ricorda le voci già avvisate questo mese: si prende la prima che non c'è ancora.
+        const gia = vociAvvisateNelMese(ultimaAvvisata.get(userId) ?? null, oggi);
+        const scelta = candidate.find((c) => !gia.includes(c.f.voce.id));
         if (scelta) {
-          out.set(userId, { marcatore: scelta.marcatore, testo: testoSpostaFissa(scelta.f, scelta.conto.nome, scelta.prossimo) });
+          out.set(userId, {
+            voceId: scelta.f.voce.id,
+            testo: testoSpostaFissa(scelta.f, scelta.conto.nome, scelta.prossimo),
+            marcatore: marcatoreFisse(oggi, [...gia, scelta.f.voce.id]),
+          });
         }
       } catch (e) {
         console.error('promemoria: spese fisse non lette', userId, e instanceof Error ? e.message : e);
@@ -278,7 +281,7 @@ export async function leggiStatiPersone(admin: SupabaseClient, oggi: string): Pr
   });
   const promemoria = new Map(righePromemoria.map((r) => [r.user_id, r]));
 
-  const { fisse, ultimaAvvisata: ultimaFissa } = await fisseDaSpostarePerUtente(admin, utenti, oggi);
+  const { fisse } = await fisseDaSpostarePerUtente(admin, utenti, oggi);
 
   const ultime = await Promise.all(utenti.map((id) => ultimaCreazioneDi(admin, id)));
   const ultimaCreazione = new Map(utenti.map((id, i) => [id, ultime[i]] as const));
@@ -389,7 +392,6 @@ export async function leggiStatiPersone(admin: SupabaseClient, oggi: string): Pr
         scadenze: (scadenzePerUtente.get(userId) ?? []).map((r) => ({ id: r.id, descrizione: r.descrizione, data: r.data })),
         ultimaScadenzaAvvisata: p?.ultima_scadenza_avvisata ?? null,
         fissaDaSpostare: fisse.get(userId) ?? null,
-        ultimaSpesaFissaAvvisata: ultimaFissa.get(userId) ?? null,
         ...(datiPerUtente.get(userId) ?? SENZA_CASA),
       },
       iscrizioni: perUtente.get(userId) ?? [],

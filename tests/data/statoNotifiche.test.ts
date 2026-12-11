@@ -137,25 +137,19 @@ describe('leggiStatiPersone: spese fisse da spostare', () => {
     const out = await leggiStatiPersone(seed().client, OGGI);
     const u1 = out.find((p) => p.stato.userId === 'U1')!;
     expect(u1.stato.fissaDaSpostare).toEqual({
-      marcatore: 'a:2027-05',
+      voceId: 'a',
+      marcatore: '2026-11:a',
       testo: 'Tra 6 mesi arriva Assicurazione (230 €): sposta 38,33 € sul Conto riserva.',
     });
     expect(out.find((p) => p.stato.userId === 'U2')!.stato.fissaDaSpostare).toBeNull();
   });
 
-  it('legge ultima_spesa_fissa_avvisata', async () => {
-    const db = seed();
-    db.tables.promemoria_utente[0].ultima_spesa_fissa_avvisata = 'a:2027-05';
-    const u1 = (await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!;
-    expect(u1.stato.ultimaSpesaFissaAvvisata).toBe('a:2027-05');
-  });
-
   it('salta le voci già avvisate e prende la prossima', async () => {
     const db = seed();
     db.tables.spese_fisse = [voce('a'), voce('b', { nome: 'Bollo', primo_addebito: '2026-09-10', giorno_addebito: 10, importo: 120, frequenza_mesi: 12 })];
-    db.tables.promemoria_utente[0].ultima_spesa_fissa_avvisata = 'a:2027-05';
+    db.tables.promemoria_utente[0].ultima_spesa_fissa_avvisata = '2026-11:a';
     const u1 = (await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!;
-    expect(u1.stato.fissaDaSpostare?.marcatore).toBe('b:2027-09');
+    expect(u1.stato.fissaDaSpostare).toMatchObject({ voceId: 'b', marcatore: '2026-11:a,b' });
   });
 
   it('voce sul conto del disponibile o su un conto archiviato: niente', async () => {
@@ -171,7 +165,7 @@ describe('leggiStatiPersone: spese fisse da spostare', () => {
       piva_settings: [{ id: 'p1', user_id: 'U1', attivo: true, guidata_dal: '2026-01-01', conto_tasse_id: 'COR', categoria_fatturato_id: 'c1' }],
     });
     const u1 = (await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!;
-    expect(u1.stato.fissaDaSpostare?.marcatore).toBe('a:2027-05');
+    expect(u1.stato.fissaDaSpostare?.voceId).toBe('a');
   });
 
   it('già spostato quanto serve: niente', async () => {
@@ -179,6 +173,41 @@ describe('leggiStatiPersone: spese fisse da spostare', () => {
       spostamenti: [{ id: 's', user_id: 'U1', spesa_fissa_id: 'a', importo: 230, data: '2026-10-01', da_account_id: 'COR', a_account_id: 'RIS' }],
     });
     expect((await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!.stato.fissaDaSpostare).toBeNull();
+  });
+
+  describe('più voci in sospeso', () => {
+    const due = () => {
+      const db = seed();
+      db.tables.spese_fisse = [voce('a'), voce('b', { nome: 'Bollo', primo_addebito: '2026-09-10', giorno_addebito: 10, importo: 120 })];
+      return db;
+    };
+    const scelta = async (db: ReturnType<typeof seed>, giorno: string) =>
+      (await leggiStatiPersone(db.client, giorno)).find((p) => p.stato.userId === 'U1')!.stato.fissaDaSpostare;
+
+    it('tre giorni di fila: A, poi B, poi niente (nessuna altalena)', async () => {
+      const db = due();
+      const riga = db.tables.promemoria_utente[0];
+      const g1 = await scelta(db, '2026-11-11');
+      expect(g1?.voceId).toBe('a');
+      riga.ultima_spesa_fissa_avvisata = g1!.marcatore;
+      const g2 = await scelta(db, '2026-11-12');
+      expect(g2?.voceId).toBe('b');
+      riga.ultima_spesa_fissa_avvisata = g2!.marcatore;
+      expect(riga.ultima_spesa_fissa_avvisata).toBe('2026-11:a,b');
+      expect(await scelta(db, '2026-11-13')).toBeNull();
+    });
+    it('mese nuovo: si ricomincia da A', async () => {
+      const db = due();
+      db.tables.promemoria_utente[0].ultima_spesa_fissa_avvisata = '2026-11:a,b';
+      expect((await scelta(db, '2026-12-02'))?.voceId).toBe('a');
+    });
+    it('un valore di un mese vecchio o illeggibile conta come vuoto', async () => {
+      const db = due();
+      db.tables.promemoria_utente[0].ultima_spesa_fissa_avvisata = '2026-10:a,b';
+      expect((await scelta(db, OGGI))?.voceId).toBe('a');
+      db.tables.promemoria_utente[0].ultima_spesa_fissa_avvisata = 'spazzatura';
+      expect((await scelta(db, OGGI))?.voceId).toBe('a');
+    });
   });
 
   it('tabelle mancanti (migrazione non lanciata): niente notifica, il resto funziona', async () => {

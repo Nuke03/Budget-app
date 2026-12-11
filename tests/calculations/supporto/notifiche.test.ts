@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { decidiNotifica, marcatoreScadenze, periodoDaRecuperare, type StatoPersona } from '@/lib/calculations/supporto/notifiche';
+import { decidiNotifica, marcatoreFisse, marcatoreScadenze, vociAvvisateNelMese, periodoDaRecuperare, type StatoPersona } from '@/lib/calculations/supporto/notifiche';
 import { PAROLE_VIETATE } from '../../helpers/paroleVietate';
 
 const OGGI = '2026-11-11';
@@ -20,7 +20,6 @@ const base: StatoPersona = {
   scadenze: [],
   ultimaScadenzaAvvisata: null,
   fissaDaSpostare: null,
-  ultimaSpesaFissaAvvisata: null,
 };
 const st = (o: Partial<StatoPersona>): StatoPersona => ({ ...base, ...o });
 const vers = (giorno: number, o: Partial<{ importo: number; versato: number }> = {}) => ({
@@ -215,18 +214,16 @@ describe('decidiNotifica: scadenza P.IVA', () => {
 
 describe('decidiNotifica: spesa fissa da spostare', () => {
   const fissa = {
-    marcatore: 'a:2026-11',
+    voceId: 'a',
+    marcatore: '2026-11:a',
     testo: 'Tra 6 mesi arriva Assicurazione (230 €): sposta 38,33 € sul Conto riserva.',
   };
-  it('con un marcatore diverso: notifica "fissa" con testo e link', () => {
-    const n = decidiNotifica(st({ fissaDaSpostare: fissa, ultimaSpesaFissaAvvisata: 'b:2026-10' }), OGGI);
-    expect(n).toMatchObject({ tipo: 'fissa', testo: fissa.testo, url: '/?sposta=fissa-a', marcatoreFissa: 'a:2026-11' });
+  it('notifica "fissa" con testo, link e marcatore da scrivere', () => {
+    const n = decidiNotifica(st({ fissaDaSpostare: fissa }), OGGI);
+    expect(n).toMatchObject({ tipo: 'fissa', testo: fissa.testo, url: '/?sposta=fissa-a', marcatoreFissa: '2026-11:a' });
   });
-  it('mai avvisata: notifica', () => {
-    expect(decidiNotifica(st({ fissaDaSpostare: fissa }), OGGI)?.tipo).toBe('fissa');
-  });
-  it('con il marcatore del mese: nessuna', () => {
-    expect(decidiNotifica(st({ fissaDaSpostare: fissa, ultimaSpesaFissaAvvisata: 'a:2026-11' }), OGGI)).toBeNull();
+  it('niente da spostare: nessuna', () => {
+    expect(decidiNotifica(st({ fissaDaSpostare: null }), OGGI)).toBeNull();
   });
   it('già una notifica oggi: nessuna', () => {
     expect(decidiNotifica(st({ fissaDaSpostare: fissa, ultimaNotificaIl: OGGI }), OGGI)).toBeNull();
@@ -240,5 +237,21 @@ describe('decidiNotifica: spesa fissa da spostare', () => {
   });
   it('senza notifiche attive: nessuna', () => {
     expect(decidiNotifica(st({ fissaDaSpostare: fissa, notificheAttive: false }), OGGI)).toBeNull();
+  });
+});
+
+describe('vociAvvisateNelMese / marcatoreFisse', () => {
+  it('legge le voci del mese di oggi', () => {
+    expect(vociAvvisateNelMese('2026-11:a,b', OGGI)).toEqual(['a', 'b']);
+  });
+  it('un mese vecchio, null o un valore illeggibile: vuoto', () => {
+    expect(vociAvvisateNelMese('2026-10:a,b', OGGI)).toEqual([]);
+    expect(vociAvvisateNelMese(null, OGGI)).toEqual([]);
+    expect(vociAvvisateNelMese('boh', OGGI)).toEqual([]);
+    expect(vociAvvisateNelMese('', OGGI)).toEqual([]);
+    expect(vociAvvisateNelMese('2026-11:', OGGI)).toEqual([]);
+  });
+  it('scrive mese e voci', () => {
+    expect(marcatoreFisse(OGGI, ['a', 'b'])).toBe('2026-11:a,b');
   });
 });

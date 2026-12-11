@@ -308,7 +308,7 @@ describe('GET /api/promemoria: spesa fissa da spostare', () => {
     const p = JSON.parse(sendNotification.mock.calls[0][1]);
     expect(p.url).toBe('/?sposta=fissa-a');
     expect(p.testo).toBe('Tra 6 mesi arriva Assicurazione (230 €): sposta 38,33 € sul Conto riserva.');
-    expect(db.tables.promemoria_utente[0]).toMatchObject({ ultima_spesa_fissa_avvisata: 'a:2027-05', ultima_notifica_il: OGGI });
+    expect(db.tables.promemoria_utente[0]).toMatchObject({ ultima_spesa_fissa_avvisata: '2026-11:a', ultima_notifica_il: OGGI });
     db.tables.promemoria_utente[0].ultima_notifica_il = '2026-11-10';
     sendNotification.mockClear();
     await chiama();
