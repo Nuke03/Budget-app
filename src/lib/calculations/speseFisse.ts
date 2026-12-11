@@ -130,6 +130,45 @@ export function rataDaSpostare(
   return Math.max(0, arrotonda2(arrotonda2(residuo / mesi) - spostatoNelMese));
 }
 
+// Cosa le spese fisse tolgono dal disponibile. Voce sul conto del disponibile o senza conto: la parte
+// già "messa da parte". Voce su un conto fuori dal disponibile: la rata di questo mese, finché non è
+// spostata. Voce su un conto archiviato (o non fra i validi): niente. Degli spostamenti contano solo
+// quelli della voce, dopo l'ultimo addebito (o dalla creazione, se non ce n'è stato nessuno).
+export function riservaSpeseFisse(
+  voci: SpesaFissa[],
+  contiNelDisponibile: Set<string>,
+  contiValidi: Set<string>,
+  spostato: { spesaFissaId: string; importo: number; data: string }[],
+  oggi: string
+): { riserva: number; daSpostare: { voce: SpesaFissa; rata: number; mesi: number }[] } {
+  let riserva = 0;
+  const daSpostare: { voce: SpesaFissa; rata: number; mesi: number }[] = [];
+  const mese = oggi.slice(0, 7);
+  for (const voce of voci) {
+    if (voce.accountId === null || contiNelDisponibile.has(voce.accountId)) {
+      riserva += riservaInDisponibile(voce, oggi);
+      continue;
+    }
+    if (!contiValidi.has(voce.accountId)) continue;
+    const prossimo = prossimoAddebito(voce, oggi);
+    if (prossimo === null) continue;
+    const dopo = ultimoAddebitoPrima(voce, oggi);
+    let prima = 0;
+    let nelMese = 0;
+    for (const s of spostato) {
+      if (s.spesaFissaId !== voce.id) continue;
+      if (dopo !== null ? s.data <= dopo : s.data < voce.creataIl) continue;
+      if (s.data.slice(0, 7) === mese) nelMese += s.importo;
+      else prima += s.importo;
+    }
+    const rata = rataDaSpostare(voce, oggi, arrotonda2(prima), arrotonda2(nelMese));
+    if (rata <= 0) continue;
+    riserva += rata;
+    daSpostare.push({ voce, rata, mesi: Math.max(1, differenceInCalendarMonths(leggi(prossimo), leggi(oggi))) });
+  }
+  return { riserva, daSpostare };
+}
+
 export function riepilogoFisse(voci: SpesaFissa[]): { mensile: number; annuale: number } {
   let annuale = 0;
   for (const v of voci) {

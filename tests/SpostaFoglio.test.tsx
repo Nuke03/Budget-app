@@ -3,8 +3,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { assertNessunaParolaVietata } from './helpers/paroleVietate';
 
 const spostaMock = vi.hoisted(() => vi.fn());
+const spostaFissaMock = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
 vi.mock('@/lib/data/spostamenti', () => ({ sposta: spostaMock }));
+vi.mock('@/lib/data/speseFisse', () => ({ spostaPerSpesaFissa: spostaFissaMock }));
 vi.mock('@/lib/calculations/casa/oggi', () => ({ oggiRomaISO: () => '2026-11-20' }));
 
 import { SpostaFoglio } from '@/app/sposta/SpostaFoglio';
@@ -36,6 +38,8 @@ const pill = (gruppo: string, nome: string) =>
 beforeEach(() => {
   spostaMock.mockReset();
   spostaMock.mockResolvedValue('id1');
+  spostaFissaMock.mockReset();
+  spostaFissaMock.mockResolvedValue('id2');
 });
 
 describe('SpostaFoglio', () => {
@@ -113,5 +117,23 @@ describe('SpostaFoglio', () => {
   it('nessuna parola vietata', () => {
     const { baseElement } = apri();
     assertNessunaParolaVietata(baseElement);
+  });
+});
+
+describe('SpostaFoglio: per una spesa fissa', () => {
+  it('con spesaFissaId invia con spostaPerSpesaFissa, non con sposta', async () => {
+    const { onFatto } = apri({ spesaFissaId: 'a', daRientro: true, iniziale: { daAccountId: 'c1', aAccountId: 'c2', importo: 38.33 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Fatto, li ho spostati' }));
+    await waitFor(() => expect(onFatto).toHaveBeenCalled());
+    expect(spostaFissaMock).toHaveBeenCalledWith({}, { spesaFissaId: 'a', daAccountId: 'c1', importo: 38.33, data: '2026-11-20' });
+    expect(spostaMock).not.toHaveBeenCalled();
+  });
+
+  it('se l invio fallisce mostra l errore e non chiude', async () => {
+    spostaFissaMock.mockRejectedValue(new Error('no'));
+    const { onFatto } = apri({ spesaFissaId: 'a', iniziale: { daAccountId: 'c1', aAccountId: 'c2', importo: 10 } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sposta' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    expect(onFatto).not.toHaveBeenCalled();
   });
 });

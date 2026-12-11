@@ -8,6 +8,7 @@ import {
   rataDaSpostare,
   riepilogoFisse,
   riservaInDisponibile,
+  riservaSpeseFisse,
   ultimoAddebitoPrima,
   type SpesaFissa,
 } from '@/lib/calculations/speseFisse';
@@ -88,5 +89,62 @@ describe('speseFisse', () => {
   it('importo annuale senza rate diverse', () => {
     const v = { ...tidal, frequenzaMesi: 12 as const, importo: 120 };
     expect(importoAddebito(v, '2027-12-05')).toBe(120);
+  });
+});
+
+describe('riservaSpeseFisse', () => {
+  const oggi = '2026-12-11';
+  const sem: SpesaFissa = { ...assic, primoAddebito: '2027-06-15', giornoAddebito: 15, importiRate: null, accountId: 'riserva', creataIl: '2026-11-01', modificataIl: '2026-11-01' };
+  const nelDisp = new Set(['p']);
+  const validi = new Set(['p', 'riserva']);
+
+  it('voce sul conto nel disponibile: riserva piena, niente da spostare', () => {
+    const r = riservaSpeseFisse([{ ...tidal, creataIl: '2026-12-01' }], nelDisp, validi, [], oggi);
+    expect(r.riserva).toBeCloseTo(10.99);
+    expect(r.daSpostare).toEqual([]);
+  });
+  it('voce su conto riserva: la rata mensile pesa e va spostata, con i mesi', () => {
+    const r = riservaSpeseFisse([sem], nelDisp, validi, [], oggi);
+    expect(r.riserva).toBeCloseTo(38.33, 2);
+    expect(r.daSpostare).toHaveLength(1);
+    expect(r.daSpostare[0]).toMatchObject({ rata: 38.33, mesi: 6 });
+    expect(r.daSpostare[0].voce.id).toBe('a');
+  });
+  it('dopo lo spostamento del mese torna su', () => {
+    const r = riservaSpeseFisse([sem], nelDisp, validi, [{ spesaFissaId: 'a', importo: 38.33, data: '2026-12-05' }], oggi);
+    expect(r.riserva).toBe(0);
+    expect(r.daSpostare).toEqual([]);
+  });
+  it('spostato prima del mese: la rata di questo mese si calcola sul residuo', () => {
+    const r = riservaSpeseFisse([sem], nelDisp, validi, [{ spesaFissaId: 'a', importo: 38.33, data: '2026-11-20' }], oggi);
+    expect(r.daSpostare[0].rata).toBeCloseTo((230 - 38.33) / 6, 2);
+  });
+  it('gli spostamenti di un altra voce o già prima dell ultimo addebito non contano', () => {
+    const v = { ...sem, primoAddebito: '2026-12-05', giornoAddebito: 5, creataIl: '2026-06-01', modificataIl: '2026-06-01' };
+    const r = riservaSpeseFisse(
+      [v],
+      nelDisp,
+      validi,
+      [
+        { spesaFissaId: 'altra', importo: 100, data: '2026-12-08' },
+        { spesaFissaId: 'a', importo: 100, data: '2026-12-01' },
+      ],
+      oggi
+    );
+    // il 2026-12-01 è prima dell'ultimo addebito (5 dicembre): non conta; il prossimo è il 15 giugno
+    expect(r.daSpostare[0].rata).toBeCloseTo(38.33, 2);
+  });
+  it('conto archiviato o fuori dai validi: zero e niente errore', () => {
+    const fuori = { ...sem, accountId: 'archiviato' };
+    expect(riservaSpeseFisse([fuori], nelDisp, validi, [], oggi)).toEqual({ riserva: 0, daSpostare: [] });
+  });
+  it('conto eliminato (null): conta come nel disponibile', () => {
+    const r = riservaSpeseFisse([{ ...tidal, accountId: null, creataIl: '2026-12-01' }], nelDisp, validi, [], oggi);
+    expect(r.riserva).toBeCloseTo(10.99);
+    expect(r.daSpostare).toEqual([]);
+  });
+  it('voce fermata: zero', () => {
+    const r = riservaSpeseFisse([{ ...sem, stato: 'fermata', fermataIl: '2026-12-01' }], nelDisp, validi, [], oggi);
+    expect(r).toEqual({ riserva: 0, daSpostare: [] });
   });
 });

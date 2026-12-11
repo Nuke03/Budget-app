@@ -43,6 +43,7 @@ export function DettaglioDisponibile({
   riservaPiva = 0,
   cuscinetto = 0,
   daSpostare = 0,
+  riservaFisse = 0,
 }: {
   accounts: Account[];
   goals: Obiettivo[];
@@ -53,6 +54,8 @@ export function DettaglioDisponibile({
   cuscinetto?: number;
   // Le somme dei rientri da spostare sui conti risparmio, non ancora spostate.
   daSpostare?: number;
+  // Quello che le spese fisse in arrivo tolgono dal disponibile.
+  riservaFisse?: number;
 }) {
   const conti = accounts.filter((a) => a.contaInDisponibile);
   const esclusi = accounts.filter((a) => !a.contaInDisponibile);
@@ -128,6 +131,16 @@ export function DettaglioDisponibile({
       {daSpostare > 0 ? (
         <Gruppo titolo="Da spostare" subtotale={-daSpostare}>
           <Riga nome="Da spostare sui conti risparmio" valore={`-${formatEuro(daSpostare)}`} />
+        </Gruppo>
+      ) : null}
+
+      {riservaFisse > 0 ? (
+        <Gruppo titolo="Spese fisse in arrivo" subtotale={-riservaFisse}>
+          <Riga
+            nome="Messo da parte per le spese fisse"
+            nota="Sono sul conto, ma escono da sole alla prossima data"
+            valore={`-${formatEuro(riservaFisse)}`}
+          />
         </Gruppo>
       ) : null}
 

@@ -129,4 +129,9 @@ describe('computeDisponibileLibero', () => {
     const accounts: AccountBalance[] = [{ saldoAttuale: 1000, contaInDisponibile: true }];
     expect(computeDisponibileLibero(accounts, [], new Date(2026, 5, 1))).toBe(1000);
   });
+
+  it('toglie la riserva delle spese fisse', () => {
+    const accounts: AccountBalance[] = [{ saldoAttuale: 1000, contaInDisponibile: true }];
+    expect(computeDisponibileLibero(accounts, [], new Date(2026, 5, 1), 0, 0, 0, 0, 10.99)).toBeCloseTo(989.01);
+  });
 });

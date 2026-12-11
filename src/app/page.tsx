@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server';
 import { conUtente } from '@/lib/utenteOLogin';
 import { loadHomeData } from '@/lib/loadHomeData';
 import { oggiRomaISO } from '@/lib/calculations/casa/oggi';
+import { registraDovuti } from '@/lib/data/speseFisse';
 import { chiaviVapid } from '@/lib/chiaviVapid';
 import { HomeDashboard } from './HomeDashboard';
 
@@ -9,6 +10,8 @@ export default async function HomePage() {
   const supabase = await createClient();
   // I dati partono insieme alla verifica dell'utente, non dopo.
   const adesso = new Date();
+  // Prima si registra quello che è uscito da solo, poi le letture lo trovano. Se non riesce la Home si apre lo stesso.
+  await registraDovuti(supabase, oggiRomaISO(adesso)).catch(() => {});
   const { user, dati: data } = await conUtente(supabase, (id) => loadHomeData(supabase, adesso, id));
 
   return (
@@ -29,6 +32,9 @@ export default async function HomePage() {
       prossimo={data.prossimo}
       prossimoDati={data.prossimoDati}
       riservaRientri={data.riservaRientri}
+      riservaFisse={data.riservati.fisse}
+      fisseDaSpostare={data.fisseDaSpostare}
+      usciteOggi={data.usciteOggi}
       rientriConti={data.rientriConti}
       rientri={data.rientri}
       notificheAttive={data.notificheAttive}

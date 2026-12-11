@@ -4,6 +4,7 @@ import {
   calcolaNumeriDisponibile,
   casaOpzionale,
   categorieConPartenza,
+  leggiSpeseFisse,
   loadHomeBase,
   pivaOpzionale,
   type HomeData,
@@ -66,7 +67,7 @@ export async function loadPercorsoLeggero(
   const oggi = oggiRomaISO(today);
   const obiettivi = getOpenGoals(supabase);
   const pivaSettings = getPivaSettings(supabase).catch(() => null);
-  const [contiLetti, categorie, goals, speso, conferme, ultimaEntrata, casa, transazioni, pivaLetta, percorso, pivaImpostazioni, rientriGrezzi] =
+  const [contiLetti, categorie, goals, speso, conferme, ultimaEntrata, casa, transazioni, pivaLetta, percorso, pivaImpostazioni, rientriGrezzi, speseFisse] =
     await Promise.all([
       getAccounts(supabase),
       categorieConPartenza(supabase),
@@ -80,6 +81,7 @@ export async function loadPercorsoLeggero(
       leggiPercorso(supabase).catch(() => ({ utente: null, lezioni: {} as StatiLezioni })),
       pivaSettings,
       leggiRientriESpostamenti(supabase),
+      leggiSpeseFisse(supabase, oggi),
     ]);
   const n = calcolaNumeriDisponibile({
     contiLetti,
@@ -91,6 +93,7 @@ export async function loadPercorsoLeggero(
     stato: casa?.stato ?? null,
     transazioni,
     today,
+    speseFisse,
   });
   const goalsConAccantonato = n.goalsConSpeso.map((g) => ({ ...g, accantonato: accantonatoObiettivo(g, today) }));
   const primiPassi = statoPrimiPassi({

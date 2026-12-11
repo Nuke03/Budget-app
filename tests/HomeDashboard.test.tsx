@@ -957,3 +957,77 @@ describe('HomeDashboard e il puntino della Casa', () => {
     });
   });
 });
+
+describe('HomeDashboard: spese fisse', () => {
+  const base = {
+    disponibileLibero: 870,
+    margineGiornaliero: 29,
+    dataTarget: '2026-12-31T00:00:00Z',
+    categories: [],
+    goals: [],
+    oggi: '2026-12-11',
+  };
+  const conti = [
+    ...accounts,
+    { id: 'ris', nome: 'Conto riserva', saldoAttuale: 300, contaInDisponibile: false, targetSaldo: null, archiviato: false },
+  ];
+  const tidal = { nome: 'Tidal', importo: 10.99, transactionId: 'tx1' };
+  const altra = { nome: 'Netflix', importo: 14.99, transactionId: 'tx2' };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('con una spesa fissa uscita: "Oggi è uscito Tidal 10,99 €" e il link per modificarla', () => {
+    render(<HomeDashboard {...base} accounts={conti} usciteOggi={[tidal]} />);
+    expect(screen.getByText('Oggi è uscito Tidal 10,99 €')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Modifica' })).toHaveAttribute('href', '/history?modifica=tx1');
+  });
+
+  it('con due: "Oggi sono uscite 2 spese fisse: 25,98 €" che porta allo storico', () => {
+    render(<HomeDashboard {...base} accounts={conti} usciteOggi={[tidal, altra]} />);
+    const riga = screen.getByRole('link', { name: 'Oggi sono uscite 2 spese fisse: 25,98 €' });
+    expect(riga).toHaveAttribute('href', '/history');
+    expect(screen.queryByRole('link', { name: 'Modifica' })).not.toBeInTheDocument();
+  });
+
+  it('senza uscite la riga non c è', () => {
+    render(<HomeDashboard {...base} accounts={conti} usciteOggi={[]} />);
+    expect(screen.queryByText(/Oggi è uscito|Oggi sono uscite/)).not.toBeInTheDocument();
+  });
+
+  it('"Chiudi" toglie la riga e resta tolta al ricaricamento', () => {
+    const { unmount } = render(<HomeDashboard {...base} accounts={conti} usciteOggi={[tidal]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Chiudi' }));
+    expect(screen.queryByText(/Oggi è uscito/)).not.toBeInTheDocument();
+    unmount();
+    render(<HomeDashboard {...base} accounts={conti} usciteOggi={[tidal]} />);
+    expect(screen.queryByText(/Oggi è uscito/)).not.toBeInTheDocument();
+    cleanup();
+    // un'altra uscita è un'altra riga
+    render(<HomeDashboard {...base} accounts={conti} usciteOggi={[altra]} />);
+    expect(screen.getByText('Oggi è uscito Netflix 14,99 €')).toBeInTheDocument();
+  });
+
+  it('?sposta=fissa-<id> apre il foglio compilato: dal conto del disponibile al conto della voce, con la rata', () => {
+    window.history.pushState({}, '', '/?sposta=fissa-a');
+    render(
+      <HomeDashboard
+        {...base}
+        accounts={conti}
+        fisseDaSpostare={[{ voceId: 'a', nome: 'Assicurazione', accountId: 'ris', rata: 38.33 }]}
+      />
+    );
+    expect(screen.getByLabelText('Importo')).toHaveValue('38,33');
+    expect(screen.getByRole('button', { name: 'Fatto, li ho spostati' })).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith('/');
+  });
+
+  it('il dettaglio mostra la riga "Spese fisse in arrivo"', () => {
+    render(<HomeDashboard {...base} accounts={conti} riservaFisse={49.32} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Come si calcola?' }));
+    const gruppo = screen.getByRole('region', { name: 'Spese fisse in arrivo' });
+    expect(within(gruppo).getAllByText('-49,32 €').length).toBeGreaterThan(0);
+  });
+});

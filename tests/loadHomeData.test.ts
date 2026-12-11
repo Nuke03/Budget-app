@@ -246,7 +246,7 @@ describe('loadHomeData: P.IVA', () => {
       { userId: 'A', membri: {} }
     );
     const d = await loadHomeData(db.client, TODAY, 'A');
-    expect(d.riservati).toEqual({ obiettivi: 0, casa: 200, debiti: 75, tasse: 0 });
+    expect(d.riservati).toEqual({ obiettivi: 0, casa: 200, debiti: 75, tasse: 0, fisse: 0 });
     expect(d.disponibileReale).toBe(1000 - 200 - 75);
   });
 

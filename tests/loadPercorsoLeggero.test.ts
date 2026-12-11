@@ -72,7 +72,7 @@ describe('loadPercorsoLeggero', () => {
     const piena = await loadPercorsoData(a.db.client, TODAY, 'A');
     const b = nuovoDb();
     const leggera = await loadPercorsoLeggero(b.db.client, TODAY, 'A');
-    expect(leggera.riservati).toEqual({ obiettivi: 130, casa: 200, debiti: 75, tasse: 82 });
+    expect(leggera.riservati).toEqual({ obiettivi: 130, casa: 200, debiti: 75, tasse: 82, fisse: 0 });
     expect(leggera.disponibileReale).toBe(piena.disponibileReale);
     expect(leggera.disponibileLibero).toBe(piena.disponibileLibero);
     expect(leggera.riservati).toEqual(piena.riservati);

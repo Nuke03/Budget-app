@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { sposta } from '@/lib/data/spostamenti';
+import { spostaPerSpesaFissa } from '@/lib/data/speseFisse';
 import { oggiRomaISO } from '@/lib/calculations/casa/oggi';
 import { FoglioInferiore } from '../FoglioInferiore';
 import { SceltePill } from '../casa/SceltePill';
@@ -18,6 +19,7 @@ export function SpostaFoglio({
   conti,
   iniziale,
   daRientro = false,
+  spesaFissaId,
   onFatto,
   onClose,
 }: {
@@ -25,6 +27,8 @@ export function SpostaFoglio({
   iniziale?: { daAccountId?: string; aAccountId?: string; importo?: number };
   // Aperto da un rientro ("Prossimo"): i soldi li hai già spostati in banca, qui si registra.
   daRientro?: boolean;
+  // Aperto da una spesa fissa: lo spostamento resta legato a lei (non conta per i rientri).
+  spesaFissaId?: string;
   onFatto: () => void;
   onClose: () => void;
 }) {
@@ -54,7 +58,11 @@ export function SpostaFoglio({
     setInCorso(true);
     setErrore(false);
     try {
-      await sposta(createClient(), { daAccountId: da!, aAccountId: a!, importo: valore, data });
+      if (spesaFissaId) {
+        await spostaPerSpesaFissa(createClient(), { spesaFissaId, daAccountId: da!, importo: valore, data });
+      } else {
+        await sposta(createClient(), { daAccountId: da!, aAccountId: a!, importo: valore, data });
+      }
     } catch {
       setErrore(true);
       occupato.current = false;

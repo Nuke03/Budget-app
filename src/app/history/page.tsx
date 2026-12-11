@@ -164,6 +164,18 @@ export default function HistoryPage() {
     refresh().catch(fail);
   }, [fail]);
 
+  // /history?modifica=<id> (dalla riga "Oggi è uscito" della Home): apre la modifica di quel movimento, una volta,
+  // solo se è fra quelli letti.
+  const modificaAperta = useRef(false);
+  useEffect(() => {
+    if (!caricato || modificaAperta.current) return;
+    modificaAperta.current = true;
+    const id = new URLSearchParams(window.location.search).get('modifica');
+    const t = id ? transactions.find((x) => x.id === id) : undefined;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- l'ingresso arriva dall'indirizzo, dopo la lettura
+    if (t) setEditingTransaction(t);
+  }, [caricato, transactions]);
+
   useEffect(() => {
     let vivo = true;
     const rileggi = () => setCodaQuote(quoteDaRiportare(utenteRef.current));

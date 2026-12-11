@@ -15,6 +15,7 @@ import { ConsiglioCard } from './home/ConsiglioCard';
 import { DaSapere } from './home/DaSapere';
 import { PrimiPassiCard } from './home/PrimiPassiCard';
 import { DettaglioDisponibile } from './home/DettaglioDisponibile';
+import { RigaUsciteFisse, type UscitaFissa } from './home/RigaUsciteFisse';
 import { Registro } from './home/Registro';
 import { SchedaNotifiche } from './home/SchedaNotifiche';
 import { dividiCifra, giornoEMese } from './home/formati';
@@ -67,6 +68,9 @@ export function HomeDashboard({
   prossimo: prossimoServer,
   prossimoDati = null,
   riservaRientri = 0,
+  riservaFisse = 0,
+  fisseDaSpostare = [],
+  usciteOggi = [],
   rientriConti = [],
   rientri = [],
   notificheAttive = null,
@@ -95,6 +99,12 @@ export function HomeDashboard({
   prossimoDati?: InputProssimaCosa | null;
   // Le somme dei rientri verso i conti risparmio non ancora spostate (già tolte dal disponibile).
   riservaRientri?: number;
+  // Quello che le spese fisse in arrivo tolgono dal disponibile.
+  riservaFisse?: number;
+  // Le spese fisse su un conto risparmio con la rata di questo mese da spostare: da qui il foglio "Sposta" si apre compilato.
+  fisseDaSpostare?: { voceId: string; nome: string; accountId: string; rata: number }[];
+  // Le spese fisse uscite da sole negli ultimi giorni.
+  usciteOggi?: UscitaFissa[];
   // I rientri verso i conti risparmio: da qui il foglio "Sposta" si apre già compilato.
   rientriConti?: SituazioneRientroConto[];
   // Tutti i rientri personali: da qui quanto resta da rimettere in un cassetto.
@@ -159,12 +169,16 @@ export function HomeDashboard({
 
   // "Sposta tra i tuoi conti": dal menu (?sposta=1) vuoto, da "Prossimo" (?sposta=<rientro>) già compilato.
   // Si legge dall'indirizzo a ogni cambio, poi lo si ripulisce: lo stesso ingresso si può usare di nuovo.
-  const [spostaAperto, setSpostaAperto] = useState<{ chiave: number; daRientro?: boolean; iniziale?: { daAccountId?: string; aAccountId?: string; importo?: number } } | null>(null);
+  const [spostaAperto, setSpostaAperto] = useState<{ chiave: number; daRientro?: boolean; iniziale?: { daAccountId?: string; aAccountId?: string; importo?: number }; spesaFissaId?: string } | null>(null);
   useEffect(() => {
     if (!spostaParam) return;
+    const fissaId = spostaParam.startsWith('fissa-') ? spostaParam.slice('fissa-'.length) : null;
+    const fissa = fissaId ? fisseDaSpostare.find((f) => f.voceId === fissaId) : undefined;
     const situazione = rientriConti.find((s) => s.rientro.id === spostaParam && s.rientro.accountId);
-    const da = situazione ? contoDaCuiSpostare(null, accounts, piva?.contoTasseId ?? '') : null;
-    const iniziale = situazione
+    const da = situazione || fissa ? contoDaCuiSpostare(null, accounts, piva?.contoTasseId ?? '') : null;
+    const iniziale = fissa
+      ? { ...(da ? { daAccountId: da } : {}), aAccountId: fissa.accountId, importo: fissa.rata }
+      : situazione
       ? {
           ...(da ? { daAccountId: da } : {}),
           aAccountId: situazione.rientro.accountId!,
@@ -172,7 +186,7 @@ export function HomeDashboard({
         }
       : undefined;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- l'ingresso arriva dall'indirizzo
-    setSpostaAperto({ chiave: Date.now(), iniziale, daRientro: !!situazione });
+    setSpostaAperto({ chiave: Date.now(), iniziale, daRientro: !!situazione || !!fissa, spesaFissaId: fissa?.voceId });
     router.replace('/');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spostaParam]);
@@ -284,10 +298,12 @@ export function HomeDashboard({
           </button>
           {showBreakdown ? (
             <div className="mt-1">
-              <DettaglioDisponibile accounts={accounts} goals={goals} casa={casa} riservaPiva={riservaPiva} cuscinetto={cuscinetto} daSpostare={riservaRientri} />
+              <DettaglioDisponibile accounts={accounts} goals={goals} casa={casa} riservaPiva={riservaPiva} cuscinetto={cuscinetto} daSpostare={riservaRientri} riservaFisse={riservaFisse} />
             </div>
           ) : null}
         </section>
+
+        <RigaUsciteFisse uscite={usciteOggi} />
 
         <AndamentoCard andamento={andamento} />
 
@@ -334,6 +350,7 @@ export function HomeDashboard({
           conti={accounts}
           iniziale={spostaAperto.iniziale}
           daRientro={spostaAperto.daRientro}
+          spesaFissaId={spostaAperto.spesaFissaId}
           onClose={() => setSpostaAperto(null)}
           onFatto={() => {
             setSpostaAperto(null);
