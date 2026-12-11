@@ -131,6 +131,14 @@ begin
   exception when others then null;
   end;
   assert not v_ok, 'B scrive nel registro di A';
+  v_ok := false;
+  begin
+    insert into public.spese_fisse_addebiti (spesa_fissa_id, user_id, data, importo, registrato_il)
+    values (v_va, b, oggi - 1, 1, oggi);
+    v_ok := true;
+  exception when others then null;
+  end;
+  assert not v_ok, 'B scrive nel registro sulla voce di A con il proprio user_id';
   perform public.zz_reset();
 
   -- (b) due volte la stessa data: la seconda torna null, un solo movimento, saldo sceso una volta

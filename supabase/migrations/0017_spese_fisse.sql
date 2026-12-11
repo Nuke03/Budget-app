@@ -76,9 +76,18 @@ create policy spese_fisse_proprie on public.spese_fisse for all to authenticated
 
 alter table public.spese_fisse_addebiti enable row level security;
 drop policy if exists spese_fisse_addebiti_proprie on public.spese_fisse_addebiti;
+-- la voce deve essere di chi scrive: la chiave esterna non passa dalla RLS, senza questo B scriverebbe su una voce di A
 create policy spese_fisse_addebiti_proprie on public.spese_fisse_addebiti for all to authenticated
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
+  using (
+    user_id = (select auth.uid())
+    and exists (select 1 from public.spese_fisse s
+                where s.id = spese_fisse_addebiti.spesa_fissa_id and s.user_id = (select auth.uid()))
+  )
+  with check (
+    user_id = (select auth.uid())
+    and exists (select 1 from public.spese_fisse s
+                where s.id = spese_fisse_addebiti.spesa_fissa_id and s.user_id = (select auth.uid()))
+  );
 
 -- =====================================================================
 -- 3. registra_addebito_fisso: un addebito si registra una volta sola
