@@ -69,6 +69,21 @@ describe('SituazioneFoglio', () => {
     expect(salvaSituazione).not.toHaveBeenCalled();
   });
 
+  it('data della DSU dopo oggi: messaggio chiaro e nessun salvataggio (iPhone ignora max)', async () => {
+    render(<SituazioneFoglio iniziale={vuota} oggi="2026-11-24" onSalvato={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Data della DSU'), { target: { value: '2026-12-31' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/giorno in cui l'hai presentata/);
+    expect(salvaSituazione).not.toHaveBeenCalled();
+  });
+
+  it('data della DSU di oggi va bene', async () => {
+    render(<SituazioneFoglio iniziale={vuota} oggi="2026-11-24" onSalvato={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Data della DSU'), { target: { value: '2026-11-24' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salva' }));
+    await waitFor(() => expect(salvaSituazione).toHaveBeenCalledWith({ ...vuota, dsuData: '2026-11-24' }));
+  });
+
   it('salvataggio fallito: messaggio gentile, foglio aperto', async () => {
     salvaSituazione.mockRejectedValueOnce(new Error('x'));
     const onSalvato = vi.fn();

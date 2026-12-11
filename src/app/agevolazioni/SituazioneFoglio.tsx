@@ -47,6 +47,11 @@ export function SituazioneFoglio({
         return;
       }
     }
+    // Su iPhone il calendario ignora `max`: senza questo controllo la data arriva al server e torna un errore muto.
+    if (dsuData !== '' && dsuData > oggi) {
+      setErrore("La data della DSU è il giorno in cui l'hai presentata, non la scadenza dell'ISEE: non può essere dopo oggi.");
+      return;
+    }
     setErrore(null);
     setInCorso(true);
     try {
@@ -79,6 +84,7 @@ export function SituazioneFoglio({
       <Campo etichetta="Data della DSU">
         <input type="date" max={oggi} value={dsuData} onChange={(e) => setDsuData(e.target.value)} className={CLASSE_CAMPO} />
       </Campo>
+      <p className="-mt-2 text-[13px] text-ink-2">Il giorno in cui l&apos;hai presentata, non la scadenza.</p>
       <Campo etichetta="Comune">
         <input value={comune} onChange={(e) => setComune(e.target.value)} maxLength={80} className={CLASSE_CAMPO} />
       </Campo>
