@@ -36,6 +36,31 @@ describe('getSpostamenti', () => {
     const { client } = fakeRpc({ data: null, error: new Error('boom') });
     await expect(getSpostamenti(client)).rejects.toThrow('boom');
   });
+  it('prima della migrazione 0017 (42703) rilegge senza spesa_fissa_id', async () => {
+    const selezioni: string[] = [];
+    const risposte = [
+      { data: null, error: { code: '42703', message: 'column spostamenti.spesa_fissa_id does not exist' } },
+      { data: [{ id: 's1', da_account_id: 'a1', a_account_id: null, importo: '50.00', data: '2026-11-10', created_at: '2026-11-10T08:00:00Z' }], error: null },
+    ];
+    const builder: any = {};
+    let n = 0;
+    builder.select = (c: string) => { selezioni.push(c); n += 1; return builder; };
+    builder.gte = () => builder;
+    builder.order = () => builder;
+    builder.then = (res: (v: unknown) => void) => res(risposte[n - 1]);
+    const client: any = { from: () => builder };
+    expect(await getSpostamenti(client, '2026-11-01')).toEqual([
+      { id: 's1', daAccountId: 'a1', aAccountId: null, importo: 50, data: '2026-11-10', createdAt: '2026-11-10T08:00:00Z', spesaFissaId: null },
+    ]);
+    expect(selezioni).toHaveLength(2);
+    expect(selezioni[0]).toContain('spesa_fissa_id');
+    expect(selezioni[1]).not.toContain('spesa_fissa_id');
+  });
+  it('un altro errore non fa nessun secondo tentativo', async () => {
+    const { client } = fakeRpc({ data: null, error: { code: '42501', message: 'nope' } });
+    await expect(getSpostamenti(client)).rejects.toMatchObject({ code: '42501' });
+    expect(client.from).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('sposta', () => {

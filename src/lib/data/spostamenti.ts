@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { oggiRomaISO } from '../calculations/casa/oggi';
 import type { Spostamento } from '../calculations/rientri';
 
-const COLONNE = 'id, da_account_id, a_account_id, importo, data, created_at, spesa_fissa_id';
+const COLONNE_BASE = 'id, da_account_id, a_account_id, importo, data, created_at';
+const COLONNE = `${COLONNE_BASE}, spesa_fissa_id`;
 const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 const arrotonda2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -13,14 +14,19 @@ interface SpostamentoRow {
   importo: number | string;
   data: string;
   created_at: string;
-  spesa_fissa_id: string | null;
+  spesa_fissa_id?: string | null;
 }
 
 // Dal più recente; `da` ('yyyy-MM-dd') tiene solo gli spostamenti da quel giorno in poi.
 export async function getSpostamenti(supabase: SupabaseClient, da?: string): Promise<Spostamento[]> {
-  let q = supabase.from('spostamenti').select(COLONNE);
-  if (da) q = q.gte('data', da);
-  const { data, error } = await q.order('data', { ascending: false });
+  const leggi = (colonne: string) => {
+    let q = supabase.from('spostamenti').select(colonne);
+    if (da) q = q.gte('data', da);
+    return q.order('data', { ascending: false });
+  };
+  let { data, error } = await leggi(COLONNE);
+  // Prima della migrazione 0017 la colonna spesa_fissa_id non c'è: si rilegge senza, come se nessuno spostamento fosse di una voce.
+  if (error && (error as { code?: string }).code === '42703') ({ data, error } = await leggi(COLONNE_BASE));
   if (error) throw error;
   return ((data ?? []) as SpostamentoRow[]).map((r) => ({
     id: r.id,
