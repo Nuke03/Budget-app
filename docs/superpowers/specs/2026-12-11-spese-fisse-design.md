@@ -1,6 +1,6 @@
 # Spese fisse
 
-Data: 11 dicembre 2026. Stato: bozza, da approvare da Fabio. Revisione di un costruttore fatta.
+Data: 11 dicembre 2026. Stato: approvata da Fabio l'11 dicembre 2026. Revisione di un costruttore fatta.
 
 ## Perché
 
