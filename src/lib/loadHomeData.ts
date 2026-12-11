@@ -39,7 +39,7 @@ import { stimaDataTarget } from '@/lib/calculations/stimaDataTarget';
 import { accantonatoObiettivo } from '@/lib/calculations/accantonato';
 import { leggiPromemoriaUtenteCompleto } from '@/lib/data/notifiche';
 import { euroInFrase, formatEuro } from '@/lib/format';
-import { oggiRomaData, oggiRomaISO } from '@/lib/calculations/casa/oggi';
+import { GIORNI_DOPPIONE, giorniPrima, oggiRomaData, oggiRomaISO } from '@/lib/calculations/casa/oggi';
 import { calcolaAndamento, type Andamento } from '@/lib/calculations/supporto/andamento';
 import { scegliConsiglio, obiettiviCorti, type Consiglio } from '@/lib/calculations/supporto/consiglio';
 import { periodoDaRecuperare } from '@/lib/calculations/supporto/notifiche';
@@ -165,13 +165,6 @@ export async function leggiSpeseFisse(supabase: SupabaseClient, oggi: string): P
   } catch {
     return null;
   }
-}
-
-// Il giorno `n` giorni prima di `oggi` (YYYY-MM-DD).
-function giorniPrima(oggi: string, n: number): string {
-  const d = new Date(`${oggi}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
 }
 
 export interface HomeData {
@@ -551,7 +544,7 @@ export async function loadHomeBase(
   const rientriLetti = leggiRientriESpostamenti(supabase);
   // Anche le spese fisse non devono rompere la home: se non si leggono, riserva 0 e nessuna riga.
   const speseFisseLette = leggiSpeseFisse(supabase, oggi);
-  const recenti = getAddebitiRecenti(supabase, giorniPrima(oggi, 2)).catch(() => []);
+  const recenti = getAddebitiRecenti(supabase, giorniPrima(oggi, GIORNI_DOPPIONE)).catch(() => []);
   const [contiLetti, categories, goals, speso, conferme, ultimaEntrata, casa, transazioni, scelteLette, ultimaMia, pivaLetta, percorso, listaAttesa, pivaImpostazioni, rientriGrezzi, agevolazione, speseFisse, addebitiRecenti] = await Promise.all([
     getAccounts(supabase),
     categorieConPartenza(supabase),
@@ -726,6 +719,12 @@ export async function loadHomeBase(
     primiPassiVisibili: primiPassi.visibile,
   });
 
+  // Gli addebiti recenti la cui voce si è letta: da qui sia "Oggi è uscito" sia l'avviso doppione.
+  const usciteConVoce = addebitiRecenti.flatMap((a) => {
+    const v = speseFisse?.voci.find((x) => x.id === a.spesaFissaId);
+    return v ? [{ v, a }] : [];
+  });
+
   const home: HomeData = {
     disponibileLibero,
     disponibileReale,
@@ -734,14 +733,8 @@ export async function loadHomeBase(
     fisseDaSpostare: fisseDaSpostare.flatMap((f) =>
       f.voce.accountId ? [{ voceId: f.voce.id, nome: f.voce.nome, accountId: f.voce.accountId, rata: f.rata }] : []
     ),
-    usciteOggi: addebitiRecenti.flatMap((a) => {
-      const v = speseFisse?.voci.find((x) => x.id === a.spesaFissaId);
-      return v ? [{ nome: v.nome, importo: a.importo, transactionId: a.transactionId }] : [];
-    }),
-    fisseRegistrate: addebitiRecenti.flatMap((a) => {
-      const v = speseFisse?.voci.find((x) => x.id === a.spesaFissaId);
-      return v ? [{ nome: v.nome, accountId: v.accountId, importo: a.importo, data: a.data }] : [];
-    }),
+    usciteOggi: usciteConVoce.map(({ v, a }) => ({ nome: v.nome, importo: a.importo, transactionId: a.transactionId })),
+    fisseRegistrate: usciteConVoce.map(({ v, a }) => ({ nome: v.nome, accountId: v.accountId, importo: a.importo, data: a.data })),
     rientriConti,
     rientri,
     margineGiornaliero,

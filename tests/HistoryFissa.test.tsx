@@ -151,6 +151,19 @@ describe('Storico: spese fisse', () => {
     );
   });
 
+  it('voce a rate: nuovo importo uguale a quello di quella rata, nessuna domanda', async () => {
+    vi.mocked(getTransactions).mockResolvedValue([riga('tx1', { data: '2026-07-15', importo: 100 })]);
+    vi.mocked(getSpeseFisse).mockResolvedValue([
+      voce({ nome: 'Assicurazione', importo: 100, frequenzaMesi: 6, primoAddebito: '2026-01-15', giornoAddebito: 15, importiRate: [100, 120] }),
+    ] as never);
+    vi.mocked(getMovimentiDelleFisse).mockResolvedValue({ tx1: { spesaFissaId: 'v1', data: '2026-07-15' } });
+    importoModulo.valore = 120;
+    apri();
+    await modificaERisparmia();
+    await waitFor(() => expect(screen.queryByText('salva-mock')).not.toBeInTheDocument());
+    expect(screen.queryByText(/anche le prossime volte/)).not.toBeInTheDocument();
+  });
+
   it('se Sì non riesce lo dice e la domanda resta', async () => {
     vi.mocked(modificaSpesaFissaAzione).mockRejectedValueOnce(new Error('no'));
     apri();

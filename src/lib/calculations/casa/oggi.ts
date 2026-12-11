@@ -27,3 +27,13 @@ export function meseRomaISO(now: Date = new Date()): string {
 export function oggiRomaData(now: Date = new Date()): Date {
   return parseISO(oggiRomaISO(now));
 }
+
+// Il giorno `n` giorni prima di `oggi` (YYYY-MM-DD).
+export function giorniPrima(oggi: string, n: number): string {
+  const d = new Date(`${oggi}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+// Quanti giorni indietro conta una spesa fissa registrata da sola: la Home la legge e il modulo di aggiunta avvisa del doppione.
+export const GIORNI_DOPPIONE = 2;

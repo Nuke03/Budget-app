@@ -10,7 +10,7 @@ import { iconaDi } from '@/lib/categoryIcons';
 import { PallinoCategoria } from '@/app/home/PallinoCategoria';
 import { obiettivoDaCategoria } from '@/lib/calculations/casa/preselezioneObiettivo';
 import { indovinaCategoria } from '@/lib/calculations/supporto/indovinaCategoria';
-import { oggiRomaISO } from '@/lib/calculations/casa/oggi';
+import { GIORNI_DOPPIONE, giorniPrima, oggiRomaISO } from '@/lib/calculations/casa/oggi';
 
 interface SubmitPayload {
   tipo: TransactionTipo;
@@ -53,12 +53,6 @@ export interface FissaRegistrata {
   accountId: string | null;
   importo: number;
   data: string;
-}
-
-function giorniPrima(oggi: string, n: number): string {
-  const d = new Date(`${oggi}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
 }
 
 const NESSUNA_FISSA: FissaRegistrata[] = [];
@@ -263,7 +257,7 @@ export function AddTransactionForm({
             f.accountId === accountId &&
             Math.round(f.importo * 100) === Math.round(importoNumerico * 100) &&
             f.data <= oggi &&
-            f.data >= giorniPrima(oggi, 2)
+            f.data >= giorniPrima(oggi, GIORNI_DOPPIONE)
         )
       : undefined;
   const avvisoDoppione = doppione ? (
