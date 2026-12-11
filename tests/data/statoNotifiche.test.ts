@@ -113,3 +113,83 @@ describe('leggiStatiPersone: scadenze P.IVA', () => {
     expect(u2.stato.ultimaScadenzaAvvisata).toBeNull();
   });
 });
+
+describe('leggiStatiPersone: spese fisse da spostare', () => {
+  const voce = (id: string, o: Record<string, unknown> = {}) => ({
+    id, user_id: 'U1', nome: 'Assicurazione', importo: 230, frequenza_mesi: 12, primo_addebito: '2026-05-15',
+    giorno_addebito: 15, importi_rate: null, account_id: 'RIS', categoria_id: null, stato: 'attiva',
+    creata_il: '2026-06-01', fermata_il: null, modificata_il: '2026-06-01', ...o,
+  });
+  const conti = [
+    { id: 'COR', user_id: 'U1', nome: 'Conto corrente', conta_in_disponibile: true, archiviato: false, household_id: null },
+    { id: 'RIS', user_id: 'U1', nome: 'Conto riserva', conta_in_disponibile: false, archiviato: false, household_id: null },
+  ];
+  const seed = (extra: Record<string, unknown[]> = {}) => {
+    const db = casaConDue();
+    db.tables.spese_fisse = [voce('a')];
+    db.tables.accounts = conti;
+    db.tables.spostamenti = [];
+    Object.assign(db.tables, extra);
+    return db;
+  };
+
+  it('una rata da spostare: marcatore e testo della Home', async () => {
+    const out = await leggiStatiPersone(seed().client, OGGI);
+    const u1 = out.find((p) => p.stato.userId === 'U1')!;
+    expect(u1.stato.fissaDaSpostare).toEqual({
+      marcatore: 'a:2027-05',
+      testo: 'Tra 6 mesi arriva Assicurazione (230 €): sposta 38,33 € sul Conto riserva.',
+    });
+    expect(out.find((p) => p.stato.userId === 'U2')!.stato.fissaDaSpostare).toBeNull();
+  });
+
+  it('legge ultima_spesa_fissa_avvisata', async () => {
+    const db = seed();
+    db.tables.promemoria_utente[0].ultima_spesa_fissa_avvisata = 'a:2027-05';
+    const u1 = (await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!;
+    expect(u1.stato.ultimaSpesaFissaAvvisata).toBe('a:2027-05');
+  });
+
+  it('salta le voci già avvisate e prende la prossima', async () => {
+    const db = seed();
+    db.tables.spese_fisse = [voce('a'), voce('b', { nome: 'Bollo', primo_addebito: '2026-09-10', giorno_addebito: 10, importo: 120, frequenza_mesi: 12 })];
+    db.tables.promemoria_utente[0].ultima_spesa_fissa_avvisata = 'a:2027-05';
+    const u1 = (await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!;
+    expect(u1.stato.fissaDaSpostare?.marcatore).toBe('b:2027-09');
+  });
+
+  it('voce sul conto del disponibile o su un conto archiviato: niente', async () => {
+    const dis = seed({ spese_fisse: [voce('a', { account_id: 'COR' })] });
+    expect((await leggiStatiPersone(dis.client, OGGI)).find((p) => p.stato.userId === 'U1')!.stato.fissaDaSpostare).toBeNull();
+    const arch = seed({ accounts: [conti[0], { ...conti[1], archiviato: true }] });
+    expect((await leggiStatiPersone(arch.client, OGGI)).find((p) => p.stato.userId === 'U1')!.stato.fissaDaSpostare).toBeNull();
+  });
+
+  it('il conto tasse della P.IVA guidata non conta nel disponibile', async () => {
+    const db = seed({
+      spese_fisse: [voce('a', { account_id: 'COR' })],
+      piva_settings: [{ id: 'p1', user_id: 'U1', attivo: true, guidata_dal: '2026-01-01', conto_tasse_id: 'COR', categoria_fatturato_id: 'c1' }],
+    });
+    const u1 = (await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!;
+    expect(u1.stato.fissaDaSpostare?.marcatore).toBe('a:2027-05');
+  });
+
+  it('già spostato quanto serve: niente', async () => {
+    const db = seed({
+      spostamenti: [{ id: 's', user_id: 'U1', spesa_fissa_id: 'a', importo: 230, data: '2026-10-01', da_account_id: 'COR', a_account_id: 'RIS' }],
+    });
+    expect((await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!.stato.fissaDaSpostare).toBeNull();
+  });
+
+  it('tabelle mancanti (migrazione non lanciata): niente notifica, il resto funziona', async () => {
+    const db = casaConDue();
+    const orig = db.client.from.bind(db.client);
+    db.client.from = ((t: string) => {
+      if (t === 'spese_fisse') throw new Error('relation "spese_fisse" does not exist');
+      return orig(t);
+    }) as typeof db.client.from;
+    const u1 = (await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!;
+    expect(u1.stato.fissaDaSpostare).toBeNull();
+    expect(u1.stato.gestisce).toBe(true);
+  });
+});

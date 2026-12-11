@@ -1,6 +1,6 @@
 import { formatEuro, nomeMese } from '@/lib/format';
 
-export type TipoNotifica = 'spese' | 'checkin' | 'versamento' | 'scadenza';
+export type TipoNotifica = 'spese' | 'checkin' | 'versamento' | 'scadenza' | 'fissa';
 export interface Notifica {
   tipo: TipoNotifica;
   titolo: string;
@@ -8,6 +8,8 @@ export interface Notifica {
   url: string;
   // Solo per 'scadenza': il segno di già avvisato delle scadenze raggruppate (l'ultima del gruppo).
   marcatoreScadenza?: string;
+  // Solo per 'fissa': "{voceId}:{yyyy-MM}", scritto come già avvisato.
+  marcatoreFissa?: string;
 }
 
 export interface ScadenzaVicina {
@@ -39,6 +41,9 @@ export interface StatoPersona {
   // Le scadenze P.IVA non pagate né nascoste nei prossimi 7 giorni, dalla prima all'ultima (vuoto se la P.IVA è spenta).
   scadenze: ScadenzaVicina[];
   ultimaScadenzaAvvisata: string | null;
+  // La spesa fissa più vicina con una rata da spostare, col marcatore "{voceId}:{yyyy-MM}" (null se non c'è).
+  fissaDaSpostare: { marcatore: string; testo: string } | null;
+  ultimaSpesaFissaAvvisata: string | null;
 }
 
 const GIORNI_SCADENZA_PREAVVISO = 7;
@@ -76,7 +81,7 @@ export function periodoDaRecuperare(
 const passatiAlmeno3 = (giorno: string | null, oggi: string): boolean =>
   giorno === null || giorniTra(giorno, oggi) >= GIORNI_TRA_RIPETIZIONI;
 
-// Al massimo una notifica al giorno per persona, in quest'ordine: scadenza P.IVA, versamento, check-in, spese.
+// Al massimo una notifica al giorno per persona, in quest'ordine: scadenza P.IVA, versamento, spesa fissa da spostare, check-in, spese.
 export function decidiNotifica(p: StatoPersona, oggi: string): Notifica | null {
   if (!p.iscritta || p.notificheAttive !== true) return null;
   if (p.ultimaNotificaIl === oggi || p.ultimaSpeseIl === oggi || p.ultimaCheckinIl === oggi) {
@@ -118,6 +123,17 @@ export function decidiNotifica(p: StatoPersona, oggi: string): Notifica | null {
         url: '/casa',
       };
     }
+  }
+
+  const f = p.fissaDaSpostare;
+  if (f && f.marcatore !== p.ultimaSpesaFissaAvvisata) {
+    return {
+      tipo: 'fissa',
+      titolo: TITOLO,
+      testo: f.testo,
+      url: `/?sposta=fissa-${f.marcatore.slice(0, f.marcatore.lastIndexOf(':'))}`,
+      marcatoreFissa: f.marcatore,
+    };
   }
 
   if (p.gestisce && p.checkinDaFare && passatiAlmeno3(p.ultimaCheckinIl, oggi)) {

@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addebitiDovuti, type SpesaFissa } from '../calculations/speseFisse';
 
-const COLONNE =
+export const COLONNE_SPESA_FISSA =
   'id, nome, importo, frequenza_mesi, primo_addebito, giorno_addebito, importi_rate, account_id, categoria_id, stato, creata_il, fermata_il, modificata_il';
 
-interface SpesaFissaRow {
+export interface SpesaFissaRow {
   id: string;
   nome: string;
   importo: number | string;
@@ -20,10 +20,8 @@ interface SpesaFissaRow {
   modificata_il: string;
 }
 
-export async function getSpeseFisse(supabase: SupabaseClient): Promise<SpesaFissa[]> {
-  const { data, error } = await supabase.from('spese_fisse').select(COLONNE).order('created_at', { ascending: true });
-  if (error) throw error;
-  return ((data ?? []) as SpesaFissaRow[]).map((r) => ({
+export function mappaSpesaFissa(r: SpesaFissaRow): SpesaFissa {
+  return {
     id: r.id,
     nome: r.nome,
     importo: Number(r.importo),
@@ -37,7 +35,13 @@ export async function getSpeseFisse(supabase: SupabaseClient): Promise<SpesaFiss
     creataIl: r.creata_il,
     fermataIl: r.fermata_il,
     modificataIl: r.modificata_il,
-  }));
+  };
+}
+
+export async function getSpeseFisse(supabase: SupabaseClient): Promise<SpesaFissa[]> {
+  const { data, error } = await supabase.from('spese_fisse').select(COLONNE_SPESA_FISSA).order('created_at', { ascending: true });
+  if (error) throw error;
+  return ((data ?? []) as SpesaFissaRow[]).map(mappaSpesaFissa);
 }
 
 // Per voce, la data più recente nel registro. Conta anche le righe senza movimento

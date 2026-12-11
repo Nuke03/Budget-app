@@ -289,3 +289,29 @@ describe('GET /api/promemoria: scadenze P.IVA', () => {
     expect(sendNotification.mock.calls.some((c) => JSON.parse(c[1]).testo.includes('scadenz'))).toBe(false);
   });
 });
+
+describe('GET /api/promemoria: spesa fissa da spostare', () => {
+  const fissa = {
+    id: 'a', user_id: 'U1', nome: 'Assicurazione', importo: 230, frequenza_mesi: 12, primo_addebito: '2026-05-15',
+    giorno_addebito: 15, importi_rate: null, account_id: 'RIS', categoria_id: null, stato: 'attiva',
+    creata_il: '2026-06-01', fermata_il: null, modificata_il: '2026-06-01',
+  };
+  const extra = () => ({
+    spese_fisse: [fissa],
+    accounts: [{ id: 'RIS', user_id: 'U1', nome: 'Conto riserva', conta_in_disponibile: false, archiviato: false, household_id: null }],
+    spostamenti: [],
+  });
+
+  it('manda la notifica e segna il marcatore; il giorno dopo non si ripete', async () => {
+    seed(extra());
+    await chiama();
+    const p = JSON.parse(sendNotification.mock.calls[0][1]);
+    expect(p.url).toBe('/?sposta=fissa-a');
+    expect(p.testo).toBe('Tra 6 mesi arriva Assicurazione (230 €): sposta 38,33 € sul Conto riserva.');
+    expect(db.tables.promemoria_utente[0]).toMatchObject({ ultima_spesa_fissa_avvisata: 'a:2027-05', ultima_notifica_il: OGGI });
+    db.tables.promemoria_utente[0].ultima_notifica_il = '2026-11-10';
+    sendNotification.mockClear();
+    await chiama();
+    expect(sendNotification.mock.calls.some((c) => JSON.parse(c[1]).url.startsWith('/?sposta'))).toBe(false);
+  });
+});

@@ -9,6 +9,12 @@ import { meseRomaISO, oggiRomaISO } from '@/lib/calculations/casa/oggi';
 import { meseDaControllare } from '@/lib/calculations/casa/checkin';
 import { pianoDelMese } from '@/lib/calculations/casa/versamenti';
 import { chiGestisce } from '@/lib/calculations/supporto/gestore';
+import { mappaSpesaFissa, COLONNE_SPESA_FISSA, type SpesaFissaRow } from './speseFisse';
+import {
+  prossimoAddebito,
+  riservaSpeseFisse,
+  testoSpostaFissa,
+} from '@/lib/calculations/speseFisse';
 import type { StatoPersona } from '@/lib/calculations/supporto/notifiche';
 import type { Household, HouseholdMember } from '@/lib/types';
 
@@ -37,6 +43,7 @@ interface RigaPromemoria {
   nessuna_spesa_fino_al: string | null;
   ultima_notifica_il: string | null;
   ultima_scadenza_avvisata: string | null;
+  ultima_spesa_fissa_avvisata?: string | null;
 }
 interface RigaScadenza {
   id: string;
@@ -130,6 +137,106 @@ async function ultimaCreazioneDi(admin: SupabaseClient, userId: string): Promise
   return ((data ?? [])[0] as { created_at: string } | undefined)?.created_at ?? null;
 }
 
+// La spesa fissa più vicina con una rata da spostare, per ogni persona che ne ha una. Stesse regole della
+// Home: conti personali non archiviati, quelli del disponibile (il conto tasse della P.IVA guidata no).
+// Una persona che non si legge, o tabelle non ancora create (migrazione 0017), non ha nessun avviso.
+async function fisseDaSpostarePerUtente(
+  admin: SupabaseClient,
+  utenti: string[],
+  ultimaAvvisata: Map<string, string | null>,
+  oggi: string,
+): Promise<Map<string, { marcatore: string; testo: string }>> {
+  const out = new Map<string, { marcatore: string; testo: string }>();
+  try {
+    const righe = await aBlocchi(utenti, async (blocco) => {
+      const { data, error } = await admin
+        .from('spese_fisse')
+        .select(`${COLONNE_SPESA_FISSA}, user_id`)
+        .in('user_id', blocco)
+        .eq('stato', 'attiva');
+      if (error) throw error;
+      return (data ?? []) as (SpesaFissaRow & { user_id: string })[];
+    });
+    const conVoci = [...new Set(righe.map((r) => r.user_id))];
+    if (conVoci.length === 0) return out;
+
+    const conti = await aBlocchi(conVoci, async (blocco) => {
+      const { data, error } = await admin
+        .from('accounts')
+        .select('id, user_id, nome, conta_in_disponibile')
+        .in('user_id', blocco)
+        .is('household_id', null)
+        .eq('archiviato', false);
+      if (error) throw error;
+      return (data ?? []) as { id: string; user_id: string; nome: string; conta_in_disponibile: boolean }[];
+    });
+    const tasse = await aBlocchi(conVoci, async (blocco) => {
+      const { data, error } = await admin
+        .from('piva_settings')
+        .select('user_id, attivo, guidata_dal, conto_tasse_id, categoria_fatturato_id')
+        .in('user_id', blocco);
+      if (error) throw error;
+      return (data ?? []) as {
+        user_id: string;
+        attivo: boolean;
+        guidata_dal: string | null;
+        conto_tasse_id: string | null;
+        categoria_fatturato_id: string | null;
+      }[];
+    });
+    // Con la P.IVA guidata il conto tasse non conta mai nel disponibile (come nella Home).
+    const contoTasse = new Map(
+      tasse
+        .filter((t) => t.attivo && t.guidata_dal && t.conto_tasse_id && t.categoria_fatturato_id)
+        .map((t) => [t.user_id, t.conto_tasse_id] as const),
+    );
+    const spostamenti = await aBlocchi(conVoci, async (blocco) => {
+      const { data, error } = await admin
+        .from('spostamenti')
+        .select('user_id, spesa_fissa_id, importo, data')
+        .in('user_id', blocco)
+        .not('spesa_fissa_id', 'is', null);
+      if (error) throw error;
+      return (data ?? []) as { user_id: string; spesa_fissa_id: string; importo: number | string; data: string }[];
+    });
+
+    for (const userId of conVoci) {
+      try {
+        const voci = righe.filter((r) => r.user_id === userId).map(mappaSpesaFissa);
+        const suoiConti = conti.filter((c) => c.user_id === userId);
+        const { daSpostare } = riservaSpeseFisse(
+          voci,
+          new Set(suoiConti.filter((c) => c.conta_in_disponibile && c.id !== contoTasse.get(userId)).map((c) => c.id)),
+          new Set(suoiConti.map((c) => c.id)),
+          spostamenti
+            .filter((s) => s.user_id === userId)
+            .map((s) => ({ spesaFissaId: s.spesa_fissa_id, importo: Number(s.importo), data: s.data })),
+          oggi,
+        );
+        const candidate = daSpostare
+          .flatMap((f) => {
+            const conto = suoiConti.find((c) => c.id === f.voce.accountId);
+            const prossimo = prossimoAddebito(f.voce, oggi);
+            return conto && prossimo ? [{ f, conto, prossimo }] : [];
+          })
+          .sort((x, y) => x.prossimo.localeCompare(y.prossimo));
+        // Una colonna sola ricorda l'ultima avvisata: si prende la prima che non lo è ancora.
+        const scelta = candidate
+          .map((c) => ({ ...c, marcatore: `${c.f.voce.id}:${c.prossimo.slice(0, 7)}` }))
+          .find((c) => c.marcatore !== ultimaAvvisata.get(userId));
+        if (scelta) {
+          out.set(userId, { marcatore: scelta.marcatore, testo: testoSpostaFissa(scelta.f, scelta.conto.nome, scelta.prossimo) });
+        }
+      } catch (e) {
+        console.error('promemoria: spese fisse non lette', userId, e instanceof Error ? e.message : e);
+      }
+    }
+  } catch (e) {
+    console.error('promemoria: spese fisse non lette', e instanceof Error ? e.message : e);
+  }
+  return out;
+}
+
 // Per ogni persona con almeno un dispositivo iscritto: lo stato che serve a decidiNotifica e le sue
 // iscrizioni. Delle transazioni si legge solo quando sono state create, mai importi o descrizioni.
 export async function leggiStatiPersone(admin: SupabaseClient, oggi: string): Promise<PersonaDaAvvisare[]> {
@@ -153,13 +260,20 @@ export async function leggiStatiPersone(admin: SupabaseClient, oggi: string): Pr
     const { data, error } = await admin
       .from('promemoria_utente')
       .select(
-        'user_id, notifiche_attive, ultima_spese_il, ultima_checkin_il, ultimo_versamento_mese, nessuna_spesa_fino_al, ultima_notifica_il, ultima_scadenza_avvisata',
+        'user_id, notifiche_attive, ultima_spese_il, ultima_checkin_il, ultimo_versamento_mese, nessuna_spesa_fino_al, ultima_notifica_il, ultima_scadenza_avvisata, ultima_spesa_fissa_avvisata',
       )
       .in('user_id', blocco);
     if (error) throw error;
     return (data ?? []) as RigaPromemoria[];
   });
   const promemoria = new Map(righePromemoria.map((r) => [r.user_id, r]));
+
+  const fisse = await fisseDaSpostarePerUtente(
+    admin,
+    utenti,
+    new Map(righePromemoria.map((r) => [r.user_id, r.ultima_spesa_fissa_avvisata ?? null] as const)),
+    oggi,
+  );
 
   const ultime = await Promise.all(utenti.map((id) => ultimaCreazioneDi(admin, id)));
   const ultimaCreazione = new Map(utenti.map((id, i) => [id, ultime[i]] as const));
@@ -269,6 +383,8 @@ export async function leggiStatiPersone(admin: SupabaseClient, oggi: string): Pr
         nessunaSpesaFinoAl: p?.nessuna_spesa_fino_al ?? null,
         scadenze: (scadenzePerUtente.get(userId) ?? []).map((r) => ({ id: r.id, descrizione: r.descrizione, data: r.data })),
         ultimaScadenzaAvvisata: p?.ultima_scadenza_avvisata ?? null,
+        fissaDaSpostare: fisse.get(userId) ?? null,
+        ultimaSpesaFissaAvvisata: p?.ultima_spesa_fissa_avvisata ?? null,
         ...(datiPerUtente.get(userId) ?? SENZA_CASA),
       },
       iscrizioni: perUtente.get(userId) ?? [],

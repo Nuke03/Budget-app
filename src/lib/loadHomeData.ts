@@ -9,9 +9,9 @@ import { getConfermePerObiettivi, type ConfermeObiettivo } from '@/lib/data/goal
 import { leggiRientriESpostamenti } from '@/lib/data/rientriLetti';
 import { getAddebitiRecenti, getSpeseFisse, getSpostatoFisse } from '@/lib/data/speseFisse';
 import {
-  importoAddebito,
   prossimoAddebito,
   riservaSpeseFisse,
+  testoSpostaFissa,
   ultimoAddebitoPrima,
   type SpesaFissa,
 } from '@/lib/calculations/speseFisse';
@@ -141,7 +141,7 @@ function spostaPiuVecchio(
   if (!primo) return null;
   const { f, contoFissa, prossimo } = primo;
   return {
-    testo: `Tra ${f.mesi} ${f.mesi === 1 ? 'mese' : 'mesi'} arriva ${f.voce.nome} (${euroInFrase(importoAddebito(f.voce, prossimo))}): sposta ${euroInFrase(f.rata)} sul ${contoFissa.nome}.`,
+    testo: testoSpostaFissa(f, contoFissa.nome, prossimo),
     href: `/?sposta=fissa-${f.voce.id}`,
   };
 }

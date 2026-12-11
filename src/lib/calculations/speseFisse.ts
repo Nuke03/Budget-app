@@ -1,3 +1,4 @@
+import { euroInFrase } from '../format';
 import { addDays, addMonths, differenceInCalendarMonths, format, lastDayOfMonth } from 'date-fns';
 
 export type FrequenzaFissa = 1 | 2 | 3 | 6 | 12;
@@ -185,6 +186,15 @@ export function riservaSpeseFisse(
     daSpostare.push({ voce, rata, mesi: Math.max(1, differenceInCalendarMonths(leggi(prossimo), leggi(oggi))) });
   }
   return { riserva, daSpostare };
+}
+
+// La frase della Home e della notifica: una sola, perché non si dicano due cose diverse.
+export function testoSpostaFissa(
+  f: { voce: SpesaFissa; rata: number; mesi: number },
+  nomeConto: string,
+  prossimo: string
+): string {
+  return `Tra ${f.mesi} ${f.mesi === 1 ? 'mese' : 'mesi'} arriva ${f.voce.nome} (${euroInFrase(importoAddebito(f.voce, prossimo))}): sposta ${euroInFrase(f.rata)} sul ${nomeConto}.`;
 }
 
 export function riepilogoFisse(voci: SpesaFissa[]): { mensile: number; annuale: number } {

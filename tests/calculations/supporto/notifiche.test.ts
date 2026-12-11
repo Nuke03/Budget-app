@@ -19,6 +19,8 @@ const base: StatoPersona = {
   versamento: null,
   scadenze: [],
   ultimaScadenzaAvvisata: null,
+  fissaDaSpostare: null,
+  ultimaSpesaFissaAvvisata: null,
 };
 const st = (o: Partial<StatoPersona>): StatoPersona => ({ ...base, ...o });
 const vers = (giorno: number, o: Partial<{ importo: number; versato: number }> = {}) => ({
@@ -208,5 +210,35 @@ describe('decidiNotifica: scadenza P.IVA', () => {
   it('P6: una scadenza avvisata da sola e una nuova entrata nella settimana: si riavvisa il gruppo', () => {
     const due = [scad('2026-11-13', 'sc1'), scad('2026-11-16', 'sc2')];
     expect(decidiNotifica(st({ scadenze: due, ultimaScadenzaAvvisata: 'sc1' }), OGGI)?.testo).toContain('2 scadenze');
+  });
+});
+
+describe('decidiNotifica: spesa fissa da spostare', () => {
+  const fissa = {
+    marcatore: 'a:2026-11',
+    testo: 'Tra 6 mesi arriva Assicurazione (230 €): sposta 38,33 € sul Conto riserva.',
+  };
+  it('con un marcatore diverso: notifica "fissa" con testo e link', () => {
+    const n = decidiNotifica(st({ fissaDaSpostare: fissa, ultimaSpesaFissaAvvisata: 'b:2026-10' }), OGGI);
+    expect(n).toMatchObject({ tipo: 'fissa', testo: fissa.testo, url: '/?sposta=fissa-a', marcatoreFissa: 'a:2026-11' });
+  });
+  it('mai avvisata: notifica', () => {
+    expect(decidiNotifica(st({ fissaDaSpostare: fissa }), OGGI)?.tipo).toBe('fissa');
+  });
+  it('con il marcatore del mese: nessuna', () => {
+    expect(decidiNotifica(st({ fissaDaSpostare: fissa, ultimaSpesaFissaAvvisata: 'a:2026-11' }), OGGI)).toBeNull();
+  });
+  it('già una notifica oggi: nessuna', () => {
+    expect(decidiNotifica(st({ fissaDaSpostare: fissa, ultimaNotificaIl: OGGI }), OGGI)).toBeNull();
+  });
+  it('dopo scadenza P.IVA e versamento, prima del promemoria spese', () => {
+    const b = { fissaDaSpostare: fissa, ultimaCreazione: '2026-11-05' };
+    expect(decidiNotifica(st(b), OGGI)?.tipo).toBe('fissa');
+    expect(decidiNotifica(st({ ...b, versamento: vers(12) }), OGGI)?.tipo).toBe('versamento');
+    const scadenze = [{ id: 'sc1', descrizione: 'F24', data: '2026-11-15' }];
+    expect(decidiNotifica(st({ ...b, versamento: vers(12), scadenze }), OGGI)?.tipo).toBe('scadenza');
+  });
+  it('senza notifiche attive: nessuna', () => {
+    expect(decidiNotifica(st({ fissaDaSpostare: fissa, notificheAttive: false }), OGGI)).toBeNull();
   });
 });

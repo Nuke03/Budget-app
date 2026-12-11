@@ -24,6 +24,7 @@ function aggiornamentoDopoInvio(p: PersonaDaAvvisare, n: Notifica, oggi: string)
   const base = { ultima_notifica_il: oggi };
   if (n.tipo === 'spese') return { ...base, ultima_spese_il: oggi };
   if (n.tipo === 'scadenza') return { ...base, ultima_scadenza_avvisata: n.marcatoreScadenza! };
+  if (n.tipo === 'fissa') return { ...base, ultima_spesa_fissa_avvisata: n.marcatoreFissa! };
   if (n.tipo === 'checkin') return { ...base, ultima_checkin_il: oggi };
   return { ...base, ultimo_versamento_mese: p.stato.versamento!.mese };
 }
