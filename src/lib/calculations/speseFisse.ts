@@ -124,9 +124,11 @@ export function primoAddebitoMensile(giorno: number, oggi: string): string {
 export function riservaInDisponibile(voce: SpesaFissa, oggi: string): number {
   const prossimo = prossimoAddebito(voce, oggi);
   if (prossimo === null) return 0;
+  const ultimo = ultimoAddebitoPrima(voce, oggi);
+  // Il giorno dell'addebito la rata appena uscita è già nel saldo: il ciclo dopo parte dal giorno dopo.
+  if (ultimo === oggi) return 0;
   const importoProssima = importoAddebito(voce, prossimo);
   if (voce.frequenzaMesi === 1) return importoProssima;
-  const ultimo = ultimoAddebitoPrima(voce, oggi);
   const inizio = ultimo && ultimo > voce.creataIl ? ultimo : voce.creataIl;
   const mesiTotali = differenceInCalendarMonths(leggi(prossimo), leggi(inizio));
   if (mesiTotali <= 0) return importoProssima;
@@ -152,7 +154,7 @@ export function rataDaSpostare(
 // Cosa le spese fisse tolgono dal disponibile. Voce sul conto del disponibile o senza conto: la parte
 // già "messa da parte". Voce su un conto fuori dal disponibile: la rata di questo mese, finché non è
 // spostata. Voce su un conto archiviato (o non fra i validi): niente. Degli spostamenti contano solo
-// quelli della voce, dopo l'ultimo addebito (o dalla creazione, se non ce n'è stato nessuno).
+// quelli della voce dal giorno dell'ultimo addebito in poi (o dalla creazione, se non ce n'è stato nessuno).
 export function riservaSpeseFisse(
   voci: SpesaFissa[],
   contiNelDisponibile: Set<string>,
@@ -172,18 +174,21 @@ export function riservaSpeseFisse(
     const prossimo = prossimoAddebito(voce, oggi);
     if (prossimo === null) continue;
     const dopo = ultimoAddebitoPrima(voce, oggi);
+    // Il giorno dell'addebito il ciclo nuovo non è ancora partito: niente da spostare.
+    if (dopo === oggi) continue;
     let prima = 0;
     let nelMese = 0;
     for (const s of spostato) {
       if (s.spesaFissaId !== voce.id) continue;
-      if (dopo !== null ? s.data <= dopo : s.data < voce.creataIl) continue;
+      // Il giorno dell'addebito appartiene al ciclo dopo: uno spostamento fatto quel giorno conta.
+      if (dopo !== null ? s.data < dopo : s.data < voce.creataIl) continue;
       if (s.data.slice(0, 7) === mese) nelMese += s.importo;
       else prima += s.importo;
     }
     const rata = rataDaSpostare(voce, oggi, arrotonda2(prima), arrotonda2(nelMese));
     if (rata <= 0) continue;
     riserva += rata;
-    daSpostare.push({ voce, rata, mesi: Math.max(1, differenceInCalendarMonths(leggi(prossimo), leggi(oggi))) });
+    daSpostare.push({ voce, rata, mesi: Math.max(0, differenceInCalendarMonths(leggi(prossimo), leggi(oggi))) });
   }
   return { riserva, daSpostare };
 }
@@ -194,7 +199,9 @@ export function testoSpostaFissa(
   nomeConto: string,
   prossimo: string
 ): string {
-  return `Tra ${f.mesi} ${f.mesi === 1 ? 'mese' : 'mesi'} arriva ${f.voce.nome} (${euroInFrase(importoAddebito(f.voce, prossimo))}): sposta ${euroInFrase(f.rata)} sul ${nomeConto}.`;
+  const importo = euroInFrase(importoAddebito(f.voce, prossimo));
+  if (f.mesi <= 0) return `Questo mese arriva ${f.voce.nome} (${importo}): sposta ${euroInFrase(f.rata)} sul ${nomeConto}.`;
+  return `Tra ${f.mesi} ${f.mesi === 1 ? 'mese' : 'mesi'} arriva ${f.voce.nome} (${importo}): sposta ${euroInFrase(f.rata)} sul ${nomeConto}.`;
 }
 
 export function riepilogoFisse(voci: SpesaFissa[]): { mensile: number; annuale: number } {
