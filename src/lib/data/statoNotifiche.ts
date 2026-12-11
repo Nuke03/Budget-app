@@ -43,7 +43,6 @@ interface RigaPromemoria {
   nessuna_spesa_fino_al: string | null;
   ultima_notifica_il: string | null;
   ultima_scadenza_avvisata: string | null;
-  ultima_spesa_fissa_avvisata?: string | null;
 }
 interface RigaScadenza {
   id: string;
@@ -143,11 +142,22 @@ async function ultimaCreazioneDi(admin: SupabaseClient, userId: string): Promise
 async function fisseDaSpostarePerUtente(
   admin: SupabaseClient,
   utenti: string[],
-  ultimaAvvisata: Map<string, string | null>,
   oggi: string,
-): Promise<Map<string, { marcatore: string; testo: string }>> {
+): Promise<{ fisse: Map<string, { marcatore: string; testo: string }>; ultimaAvvisata: Map<string, string | null> }> {
   const out = new Map<string, { marcatore: string; testo: string }>();
+  const ultimaAvvisata = new Map<string, string | null>();
   try {
+    // Colonna della migrazione 0017: letta a parte, così senza migrazione il resto del cron non si ferma.
+    const avvisi = await aBlocchi(utenti, async (blocco) => {
+      const { data, error } = await admin
+        .from('promemoria_utente')
+        .select('user_id, ultima_spesa_fissa_avvisata')
+        .in('user_id', blocco);
+      if (error) throw error;
+      return (data ?? []) as { user_id: string; ultima_spesa_fissa_avvisata: string | null }[];
+    });
+    for (const a of avvisi) ultimaAvvisata.set(a.user_id, a.ultima_spesa_fissa_avvisata);
+
     const righe = await aBlocchi(utenti, async (blocco) => {
       const { data, error } = await admin
         .from('spese_fisse')
@@ -158,7 +168,7 @@ async function fisseDaSpostarePerUtente(
       return (data ?? []) as (SpesaFissaRow & { user_id: string })[];
     });
     const conVoci = [...new Set(righe.map((r) => r.user_id))];
-    if (conVoci.length === 0) return out;
+    if (conVoci.length === 0) return { fisse: out, ultimaAvvisata };
 
     const conti = await aBlocchi(conVoci, async (blocco) => {
       const { data, error } = await admin
@@ -234,7 +244,7 @@ async function fisseDaSpostarePerUtente(
   } catch (e) {
     console.error('promemoria: spese fisse non lette', e instanceof Error ? e.message : e);
   }
-  return out;
+  return { fisse: out, ultimaAvvisata };
 }
 
 // Per ogni persona con almeno un dispositivo iscritto: lo stato che serve a decidiNotifica e le sue
@@ -260,7 +270,7 @@ export async function leggiStatiPersone(admin: SupabaseClient, oggi: string): Pr
     const { data, error } = await admin
       .from('promemoria_utente')
       .select(
-        'user_id, notifiche_attive, ultima_spese_il, ultima_checkin_il, ultimo_versamento_mese, nessuna_spesa_fino_al, ultima_notifica_il, ultima_scadenza_avvisata, ultima_spesa_fissa_avvisata',
+        'user_id, notifiche_attive, ultima_spese_il, ultima_checkin_il, ultimo_versamento_mese, nessuna_spesa_fino_al, ultima_notifica_il, ultima_scadenza_avvisata',
       )
       .in('user_id', blocco);
     if (error) throw error;
@@ -268,12 +278,7 @@ export async function leggiStatiPersone(admin: SupabaseClient, oggi: string): Pr
   });
   const promemoria = new Map(righePromemoria.map((r) => [r.user_id, r]));
 
-  const fisse = await fisseDaSpostarePerUtente(
-    admin,
-    utenti,
-    new Map(righePromemoria.map((r) => [r.user_id, r.ultima_spesa_fissa_avvisata ?? null] as const)),
-    oggi,
-  );
+  const { fisse, ultimaAvvisata: ultimaFissa } = await fisseDaSpostarePerUtente(admin, utenti, oggi);
 
   const ultime = await Promise.all(utenti.map((id) => ultimaCreazioneDi(admin, id)));
   const ultimaCreazione = new Map(utenti.map((id, i) => [id, ultime[i]] as const));
@@ -384,7 +389,7 @@ export async function leggiStatiPersone(admin: SupabaseClient, oggi: string): Pr
         scadenze: (scadenzePerUtente.get(userId) ?? []).map((r) => ({ id: r.id, descrizione: r.descrizione, data: r.data })),
         ultimaScadenzaAvvisata: p?.ultima_scadenza_avvisata ?? null,
         fissaDaSpostare: fisse.get(userId) ?? null,
-        ultimaSpesaFissaAvvisata: p?.ultima_spesa_fissa_avvisata ?? null,
+        ultimaSpesaFissaAvvisata: ultimaFissa.get(userId) ?? null,
         ...(datiPerUtente.get(userId) ?? SENZA_CASA),
       },
       iscrizioni: perUtente.get(userId) ?? [],
