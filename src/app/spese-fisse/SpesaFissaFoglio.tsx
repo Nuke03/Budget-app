@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { SceltePill } from '../casa/SceltePill';
 import { Campo, CLASSE_CAMPO, CLASSE_PRIMARIO, ErroreMovimento } from '../casa/CampiMovimento';
-import { creaSpesaFissaAzione, modificaSpesaFissaAzione } from './actions';
+import { creaSpesaFissaAzione, modificaSpesaFissaAzione, type SpesaFissaInput } from './actions';
 import {
   dataAddebito,
   importoAddebito,
@@ -32,12 +32,13 @@ const virgola = (n: number) => String(n).replace('.', ',');
 const alCentesimo = (n: number) => Math.round(n * 100) / 100;
 
 // Con una voce già esistente le rate si mostrano a partire da quella in arrivo: la prima è la prossima.
-function rateInArrivo(voce: SpesaFissa, prossimo: string): number[] {
-  if (voce.frequenzaMesi === 1) return [voce.importo];
+// `k` è la posizione assoluta di quella rata: serve a rimettere le rate nell'ordine salvato.
+function rateInArrivo(voce: SpesaFissa, prossimo: string): { importi: number[]; k: number } {
+  if (voce.frequenzaMesi === 1) return { importi: [voce.importo], k: 0 };
   const n = 12 / voce.frequenzaMesi;
   let k = 0;
   while (dataAddebito(voce, k) !== prossimo) k++;
-  return Array.from({ length: n }, (_, i) => importoAddebito(voce, dataAddebito(voce, k + i)));
+  return { importi: Array.from({ length: n }, (_, i) => importoAddebito(voce, dataAddebito(voce, k + i))), k };
 }
 
 // Il foglio di una spesa fissa. Per il caso semplice (Tidal) bastano nome, importo e giorno: ogni mese,
@@ -48,6 +49,7 @@ export function SpesaFissaFoglio({
   categorie,
   oggi,
   voce,
+  contiArchiviati = [],
   onSalvato,
 }: {
   conti: ContoScelta[];
@@ -55,28 +57,34 @@ export function SpesaFissaFoglio({
   oggi: string;
   // Presente in modifica.
   voce?: SpesaFissa;
+  // Per dare un nome al conto di una voce che è stato archiviato.
+  contiArchiviati?: { id: string; nome: string }[];
   onSalvato: () => void;
 }) {
   const prossimo = voce ? prossimoAddebito(voce, oggi) : null;
   const inArrivo = voce && prossimo ? rateInArrivo(voce, prossimo) : null;
 
   const [nome, setNome] = useState(voce?.nome ?? '');
-  const [importo, setImporto] = useState(inArrivo ? virgola(inArrivo[0]) : '');
+  const [importo, setImporto] = useState(inArrivo ? virgola(inArrivo.importi[0]) : '');
   const [frequenza, setFrequenza] = useState<FrequenzaFissa>(voce?.frequenzaMesi ?? 1);
   const [giorno, setGiorno] = useState(voce ? String(voce.giornoAddebito) : '');
   const [data, setData] = useState(prossimo ?? '');
   // Le rate scritte a mano; quelle non toccate seguono l'importo.
   const [rate, setRate] = useState<Record<number, string>>(
-    voce?.importiRate && inArrivo ? Object.fromEntries(inArrivo.map((r, i) => [i, virgola(r)])) : {}
+    voce?.importiRate && inArrivo ? Object.fromEntries(inArrivo.importi.map((r, i) => [i, virgola(r)])) : {}
   );
+  // In modifica restano il conto e la categoria della voce, anche se archiviati: cambiano solo se li scegli tu.
   const [contoId, setContoId] = useState(() => {
-    if (voce) return conti.some((c) => c.id === voce.accountId) ? (voce.accountId as string) : '';
+    if (voce) return voce.accountId ?? '';
     return (conti.find((c) => c.contaInDisponibile) ?? conti[0])?.id ?? '';
   });
   const [categoriaId, setCategoriaId] = useState(() => {
-    if (voce) return categorie.some((c) => c.id === voce.categoriaId) ? (voce.categoriaId as string) : '';
+    if (voce) return voce.categoriaId ?? '';
     return categorie.find((c) => c.nome.trim().toLowerCase() === 'abbonamenti')?.id ?? '';
   });
+  const contoFuori = voce?.accountId && !conti.some((c) => c.id === voce.accountId) ? voce.accountId : null;
+  const nomeContoFuori = contiArchiviati.find((c) => c.id === contoFuori)?.nome;
+  const categoriaFuori = voce?.categoriaId && !categorie.some((c) => c.id === voce.categoriaId) ? voce.categoriaId : null;
   const [errore, setErrore] = useState<string | null>(null);
   const [inCorso, setInCorso] = useState(false);
 
@@ -144,21 +152,66 @@ export function SpesaFissaFoglio({
       }
     }
 
+    const nuovoConto = contoId === '' ? null : contoId;
+    const nuovaCategoria = categoriaId === '' ? null : categoriaId;
+
+    let patch: Partial<SpesaFissaInput> | null = null;
+    if (voce) {
+      // In modifica si manda solo quello che è cambiato.
+      patch = {};
+      if (nomePulito !== voce.nome) patch.nome = nomePulito;
+      if (nuovoConto !== voce.accountId) patch.accountId = nuovoConto;
+      if (nuovaCategoria !== voce.categoriaId) patch.categoriaId = nuovaCategoria;
+      const programmaCambiato =
+        frequenza !== voce.frequenzaMesi || (frequenza === 1 ? giornoAddebito !== voce.giornoAddebito : data !== prossimo);
+      if (programmaCambiato) {
+        // Il programma riparte da qui: la prima rata è quella della nuova prima data.
+        patch.frequenzaMesi = frequenza;
+        patch.primoAddebito = primoAddebito;
+        patch.giornoAddebito = giornoAddebito;
+        patch.importo = importoVoce;
+        patch.importiRate = importiRate;
+      } else if (conRate) {
+        // Programma uguale: le rate tornano nell'ordine salvato (la prima mostrata è la rata numero k).
+        const k = inArrivo?.k ?? 0;
+        let salvate: number[] | null = null;
+        if (importiRate) {
+          salvate = [...importiRate];
+          importiRate.forEach((r, i) => {
+            salvate![(k + i) % nRate] = r;
+          });
+        }
+        if (JSON.stringify(salvate) !== JSON.stringify(voce.importiRate)) {
+          patch.importiRate = salvate;
+          patch.importo = salvate ? salvate[0] : importoVoce;
+        } else if (!voce.importiRate && importoVoce !== voce.importo) {
+          patch.importo = importoVoce;
+        }
+      } else if (importoVoce !== voce.importo) {
+        patch.importo = importoVoce;
+      }
+      if (Object.keys(patch).length === 0) {
+        onSalvato();
+        return;
+      }
+    }
+
     setErrore(null);
     setInCorso(true);
     try {
-      const input = {
-        nome: nomePulito,
-        importo: importoVoce,
-        frequenzaMesi: frequenza,
-        primoAddebito,
-        giornoAddebito,
-        importiRate,
-        accountId: contoId === '' ? null : contoId,
-        categoriaId: categoriaId === '' ? null : categoriaId,
-      };
-      if (voce) await modificaSpesaFissaAzione(voce.id, input);
-      else await creaSpesaFissaAzione(input);
+      if (voce && patch) await modificaSpesaFissaAzione(voce.id, patch);
+      else {
+        await creaSpesaFissaAzione({
+          nome: nomePulito,
+          importo: importoVoce,
+          frequenzaMesi: frequenza,
+          primoAddebito,
+          giornoAddebito,
+          importiRate,
+          accountId: nuovoConto,
+          categoriaId: nuovaCategoria,
+        });
+      }
       onSalvato();
     } catch {
       setErrore('Non sono riuscito a salvare. Riprova fra poco.');
@@ -210,6 +263,7 @@ export function SpesaFissaFoglio({
               {c.nome}
             </option>
           ))}
+          {contoFuori ? <option value={contoFuori}>{nomeContoFuori ? `${nomeContoFuori} (archiviato)` : 'Conto archiviato'}</option> : null}
           <option value="">Nessun conto</option>
         </select>
       </Campo>
@@ -220,6 +274,7 @@ export function SpesaFissaFoglio({
               {c.nome}
             </option>
           ))}
+          {categoriaFuori ? <option value={categoriaFuori}>Categoria archiviata</option> : null}
           <option value="">Senza categoria</option>
         </select>
       </Campo>

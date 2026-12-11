@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const creaSpesaFissa = vi.fn(async (..._a: unknown[]) => 'nuova');
-const modificaSpesaFissa = vi.fn(async (..._a: unknown[]) => {});
-const fermaSpesaFissa = vi.fn(async (..._a: unknown[]) => {});
+const creaSpesaFissa = vi.fn<(...a: unknown[]) => Promise<string>>(async () => 'nuova');
+const modificaSpesaFissa = vi.fn<(...a: unknown[]) => Promise<void>>(async () => {});
+const fermaSpesaFissa = vi.fn<(...a: unknown[]) => Promise<void>>(async () => {});
+const getSpeseFisse = vi.fn<(...a: unknown[]) => Promise<unknown[]>>(async () => []);
 const revalidatePath = vi.fn();
 vi.mock('next/cache', () => ({ revalidatePath: (...a: unknown[]) => revalidatePath(...a) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({}) }));
@@ -11,6 +12,7 @@ vi.mock('@/lib/data/speseFisse', () => ({
   creaSpesaFissa: (...a: unknown[]) => creaSpesaFissa(...a),
   modificaSpesaFissa: (...a: unknown[]) => modificaSpesaFissa(...a),
   fermaSpesaFissa: (...a: unknown[]) => fermaSpesaFissa(...a),
+  getSpeseFisse: (...a: unknown[]) => getSpeseFisse(...a),
 }));
 vi.mock('@/lib/data/accounts', () => ({ getAccounts: async () => [{ id: 'c1', nome: 'Conto' }] }));
 vi.mock('@/lib/data/categories', () => ({
@@ -123,20 +125,73 @@ describe('creaSpesaFissaAzione', () => {
 });
 
 describe('modificaSpesaFissaAzione', () => {
-  it('modifica la voce con le stesse regole', async () => {
-    await modificaSpesaFissaAzione('abc', tidal);
-    const [, id, input, oggi] = modificaSpesaFissa.mock.calls[0] as unknown as [unknown, string, unknown, string];
+  const chiamata = () => modificaSpesaFissa.mock.calls[0] as unknown as [unknown, string, Record<string, unknown>, string];
+
+  it('solo il nome: scrive solo il nome, senza toccare data o creata_il', async () => {
+    await modificaSpesaFissaAzione('abc', { nome: '  Tidal HiFi ' });
+    const [, id, patch, oggi] = chiamata();
     expect(id).toBe('abc');
-    expect(input).toEqual(tidal);
+    expect(patch).toEqual({ nome: 'Tidal HiFi' });
     expect(oggi).toBe('2026-12-11');
     expect(revalidatePath).toHaveBeenCalledWith('/spese-fisse');
     expect(revalidatePath).toHaveBeenCalledWith('/');
   });
+  it('cambia il programma: nuova data e giorno, e creata_il diventa oggi', async () => {
+    await modificaSpesaFissaAzione('abc', { frequenzaMesi: 1, primoAddebito: '2027-01-05', giornoAddebito: 5 });
+    expect(chiamata()[2]).toEqual({ frequenzaMesi: 1, primoAddebito: '2027-01-05', giornoAddebito: 5, creataIl: '2026-12-11' });
+  });
+  it('un input completo porta anche creata_il', async () => {
+    await modificaSpesaFissaAzione('abc', tidal);
+    expect(chiamata()[2]).toEqual({ ...tidal, creataIl: '2026-12-11' });
+  });
+  it('conto non toccato: nessun accountId nella scrittura', async () => {
+    await modificaSpesaFissaAzione('abc', { importo: 12.4 });
+    expect(chiamata()[2]).toEqual({ importo: 12.4 });
+    expect(chiamata()[2]).not.toHaveProperty('accountId');
+  });
+  it('conto e categoria cambiati vengono controllati e scritti', async () => {
+    await modificaSpesaFissaAzione('abc', { accountId: null, categoriaId: 'cat1' });
+    expect(chiamata()[2]).toEqual({ accountId: null, categoriaId: 'cat1' });
+    modificaSpesaFissa.mockClear();
+    await expect(modificaSpesaFissaAzione('abc', { accountId: 'estraneo' })).rejects.toThrow();
+    await expect(modificaSpesaFissaAzione('abc', { categoriaId: 'cat-entrata' })).rejects.toThrow();
+    expect(modificaSpesaFissa).not.toHaveBeenCalled();
+  });
+  it('rate senza nuova frequenza: contate sulla frequenza della voce', async () => {
+    getSpeseFisse.mockResolvedValue([{ id: 'abc', frequenzaMesi: 6 }]);
+    await modificaSpesaFissaAzione('abc', { importo: 190, importiRate: [190, 230] });
+    expect(chiamata()[2]).toEqual({ importo: 190, importiRate: [190, 230] });
+    modificaSpesaFissa.mockClear();
+    await expect(modificaSpesaFissaAzione('abc', { importiRate: [190] })).rejects.toThrow();
+    expect(modificaSpesaFissa).not.toHaveBeenCalled();
+  });
+  it('rate senza nuova frequenza su una voce che non si trova: rifiutate', async () => {
+    getSpeseFisse.mockResolvedValue([]);
+    await expect(modificaSpesaFissaAzione('abc', { importiRate: [1, 2] })).rejects.toThrow();
+  });
+  it('rate a null non hanno bisogno di leggere la voce', async () => {
+    await modificaSpesaFissaAzione('abc', { importiRate: null, importo: 10 });
+    expect(chiamata()[2]).toEqual({ importiRate: null, importo: 10 });
+    expect(getSpeseFisse).not.toHaveBeenCalled();
+  });
+  it('niente da modificare: non scrive', async () => {
+    await modificaSpesaFissaAzione('abc', {});
+    expect(modificaSpesaFissa).not.toHaveBeenCalled();
+  });
   it('rifiuta frequenza 4, importo 0, nome vuoto e rate di lunghezza sbagliata', async () => {
     await expect(modificaSpesaFissaAzione('abc', { ...tidal, frequenzaMesi: 4 })).rejects.toThrow();
-    await expect(modificaSpesaFissaAzione('abc', { ...tidal, importo: 0 })).rejects.toThrow();
-    await expect(modificaSpesaFissaAzione('abc', { ...tidal, nome: ' ' })).rejects.toThrow();
+    await expect(modificaSpesaFissaAzione('abc', { importo: 0 })).rejects.toThrow();
+    await expect(modificaSpesaFissaAzione('abc', { nome: ' ' })).rejects.toThrow();
     await expect(modificaSpesaFissaAzione('abc', { ...assicurazione, importiRate: [1] })).rejects.toThrow();
+    expect(modificaSpesaFissa).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['solo la frequenza', { frequenzaMesi: 6 }],
+    ['solo la data', { primoAddebito: '2027-01-05' }],
+    ['data nel passato', { frequenzaMesi: 1, primoAddebito: '2026-12-05', giornoAddebito: 5 }],
+    ['giorno che non è quello della data', { frequenzaMesi: 6, primoAddebito: '2027-03-15', giornoAddebito: 1 }],
+  ])('programma incompleto o sbagliato: %s', async (_n, input) => {
+    await expect(modificaSpesaFissaAzione('abc', input)).rejects.toThrow();
     expect(modificaSpesaFissa).not.toHaveBeenCalled();
   });
   it('rifiuta un id vuoto', async () => {

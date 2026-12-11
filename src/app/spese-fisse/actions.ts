@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { utenteOLogin } from '@/lib/utenteOLogin';
-import { creaSpesaFissa, modificaSpesaFissa, fermaSpesaFissa } from '@/lib/data/speseFisse';
+import { creaSpesaFissa, modificaSpesaFissa, fermaSpesaFissa, getSpeseFisse } from '@/lib/data/speseFisse';
 import { getAccounts } from '@/lib/data/accounts';
 import { getCategories } from '@/lib/data/categories';
 import { dataAddebito, FREQUENZE_FISSE, type FrequenzaFissa } from '@/lib/calculations/speseFisse';
@@ -46,62 +46,67 @@ function idValido(id: unknown): string {
   return id;
 }
 
-// Tutto quello che si può controllare senza il database. Il resto (conto e categoria propri) dopo l'utente.
-function controlla(input: SpesaFissaInput, oggi: string) {
-  if (typeof input.nome !== 'string') throw new Error('Nome non valido');
-  const nome = input.nome.trim();
+function validaNome(v: unknown): string {
+  if (typeof v !== 'string') throw new Error('Nome non valido');
+  const nome = v.trim();
   if (nome.length < 1 || nome.length > 60) throw new Error('Nome non valido');
+  return nome;
+}
 
-  const importo = importoValido(input.importo);
+function validaFrequenza(v: unknown): FrequenzaFissa {
+  if (!FREQUENZE_FISSE.includes(v as FrequenzaFissa)) throw new Error('Frequenza non valida');
+  return v as FrequenzaFissa;
+}
 
-  if (!FREQUENZE_FISSE.includes(input.frequenzaMesi as FrequenzaFissa)) throw new Error('Frequenza non valida');
-  const frequenzaMesi = input.frequenzaMesi as FrequenzaFissa;
-
-  if (!Number.isInteger(input.giornoAddebito) || input.giornoAddebito < 1 || input.giornoAddebito > 31) {
+// Frequenza, giorno e prima data vanno insieme: la data dipende dagli altri due.
+function validaProgramma(frequenza: unknown, giorno: unknown, primo: unknown, oggi: string) {
+  const frequenzaMesi = validaFrequenza(frequenza);
+  if (typeof giorno !== 'number' || !Number.isInteger(giorno) || giorno < 1 || giorno > 31) {
     throw new Error('Giorno non valido');
   }
-  const giornoAddebito = input.giornoAddebito;
-
-  if (typeof input.primoAddebito !== 'string' || !dataEsiste(input.primoAddebito) || input.primoAddebito <= oggi) {
-    throw new Error('Data non valida');
-  }
-  const primoAddebito = input.primoAddebito;
+  if (typeof primo !== 'string' || !dataEsiste(primo) || primo <= oggi) throw new Error('Data non valida');
   // La data deve essere quella che il giorno scelto dà in quel mese (il 31 a febbraio cade il 28).
-  if (dataAddebito({ primoAddebito, frequenzaMesi, giornoAddebito }, 0) !== primoAddebito) {
+  if (dataAddebito({ primoAddebito: primo, frequenzaMesi, giornoAddebito: giorno }, 0) !== primo) {
     throw new Error('Il giorno non corrisponde alla data');
   }
   // Ogni 2 mesi o più si sceglie la data: il giorno è quello della data.
-  if (frequenzaMesi !== 1 && Number(primoAddebito.slice(8, 10)) !== giornoAddebito) {
-    throw new Error('Il giorno non corrisponde alla data');
-  }
-
-  let importiRate: number[] | null = null;
-  if (input.importiRate !== null) {
-    if (!Array.isArray(input.importiRate) || input.importiRate.length !== 12 / frequenzaMesi) {
-      throw new Error('Rate non valide');
-    }
-    importiRate = input.importiRate.map(importoValido);
-  }
-
-  const accountId = input.accountId === null ? null : idValido(input.accountId);
-  const categoriaId = input.categoriaId === null ? null : idValido(input.categoriaId);
-
-  return { nome, importo, frequenzaMesi, primoAddebito, giornoAddebito, importiRate, accountId, categoriaId };
+  if (frequenzaMesi !== 1 && Number(primo.slice(8, 10)) !== giorno) throw new Error('Il giorno non corrisponde alla data');
+  return { frequenzaMesi, giornoAddebito: giorno, primoAddebito: primo };
 }
 
-type Controllata = ReturnType<typeof controlla>;
+function validaRate(rate: unknown, frequenzaMesi: number): number[] | null {
+  if (rate === null) return null;
+  if (!Array.isArray(rate) || rate.length !== 12 / frequenzaMesi) throw new Error('Rate non valide');
+  return rate.map(importoValido);
+}
+
+function validaId(v: unknown): string | null {
+  return v === null ? null : idValido(v);
+}
+
+function controlla(input: SpesaFissaInput, oggi: string) {
+  return {
+    nome: validaNome(input.nome),
+    importo: importoValido(input.importo),
+    ...validaProgramma(input.frequenzaMesi, input.giornoAddebito, input.primoAddebito, oggi),
+    importiRate: validaRate(input.importiRate, input.frequenzaMesi),
+    accountId: validaId(input.accountId),
+    categoriaId: validaId(input.categoriaId),
+  };
+}
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 // Conto e categoria devono essere quelli personali dell'utente: conti attivi, categorie di spesa non archiviate.
-async function controllaProprieta(supabase: Awaited<ReturnType<typeof createClient>>, dati: Controllata) {
+async function controllaProprieta(supabase: Supabase, dati: { accountId?: string | null; categoriaId?: string | null }) {
+  const cercaConto = typeof dati.accountId === 'string';
+  const cercaCategoria = typeof dati.categoriaId === 'string';
   const [conti, categorie] = await Promise.all([
-    dati.accountId === null ? Promise.resolve([]) : getAccounts(supabase),
-    dati.categoriaId === null ? Promise.resolve([]) : getCategories(supabase),
+    cercaConto ? getAccounts(supabase) : Promise.resolve([]),
+    cercaCategoria ? getCategories(supabase) : Promise.resolve([]),
   ]);
-  if (dati.accountId !== null && !conti.some((c) => c.id === dati.accountId)) throw new Error('Conto non valido');
-  if (
-    dati.categoriaId !== null &&
-    !categorie.some((c) => c.id === dati.categoriaId && c.tipo === 'expense' && !c.archiviata)
-  ) {
+  if (cercaConto && !conti.some((c) => c.id === dati.accountId)) throw new Error('Conto non valido');
+  if (cercaCategoria && !categorie.some((c) => c.id === dati.categoriaId && c.tipo === 'expense' && !c.archiviata)) {
     throw new Error('Categoria non valida');
   }
 }
@@ -116,14 +121,35 @@ export async function creaSpesaFissaAzione(input: SpesaFissaInput): Promise<void
   aggiorna();
 }
 
-export async function modificaSpesaFissaAzione(id: string, input: SpesaFissaInput): Promise<void> {
+// La modifica porta solo i campi cambiati. Se cambia il programma (frequenza, giorno, prima data) la voce
+// riparte da oggi: la sua creata_il diventa oggi, come per una voce nuova.
+export async function modificaSpesaFissaAzione(id: string, input: Partial<SpesaFissaInput>): Promise<void> {
   const voce = idValido(id);
   const oggi = oggiRomaISO();
-  const dati = controlla(input, oggi);
+  const patch: Parameters<typeof modificaSpesaFissa>[2] = {};
+  if (input.nome !== undefined) patch.nome = validaNome(input.nome);
+  if (input.importo !== undefined) patch.importo = importoValido(input.importo);
+  if (input.frequenzaMesi !== undefined || input.giornoAddebito !== undefined || input.primoAddebito !== undefined) {
+    Object.assign(patch, validaProgramma(input.frequenzaMesi, input.giornoAddebito, input.primoAddebito, oggi));
+    patch.creataIl = oggi;
+  }
+  if (input.accountId !== undefined) patch.accountId = validaId(input.accountId);
+  if (input.categoriaId !== undefined) patch.categoriaId = validaId(input.categoriaId);
+
   const supabase = await createClient();
   await utenteOLogin(supabase);
-  await controllaProprieta(supabase, dati);
-  await modificaSpesaFissa(supabase, voce, dati, oggi);
+  if (input.importiRate !== undefined) {
+    // Senza una nuova frequenza le rate si contano sulla frequenza che la voce ha già.
+    let frequenza: number | undefined = patch.frequenzaMesi;
+    if (frequenza === undefined && input.importiRate !== null) {
+      frequenza = (await getSpeseFisse(supabase)).find((v) => v.id === voce)?.frequenzaMesi;
+      if (frequenza === undefined) throw new Error('Spesa fissa non trovata');
+    }
+    patch.importiRate = validaRate(input.importiRate, frequenza ?? 1);
+  }
+  if (Object.keys(patch).length === 0) return;
+  await controllaProprieta(supabase, patch);
+  await modificaSpesaFissa(supabase, voce, patch, oggi);
   aggiorna();
 }
 

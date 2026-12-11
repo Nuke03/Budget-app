@@ -4,8 +4,8 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import { assertNessunaParolaVietata } from './helpers/paroleVietate';
 import type { SpesaFissa } from '@/lib/calculations/speseFisse';
 
-const crea = vi.fn(async (_input?: unknown) => {});
-const modifica = vi.fn(async (_id?: string, _input?: unknown) => {});
+const crea = vi.fn<(input: unknown) => Promise<void>>(async () => {});
+const modifica = vi.fn<(id: string, input: unknown) => Promise<void>>(async () => {});
 vi.mock('@/app/spese-fisse/actions', () => ({
   creaSpesaFissaAzione: (input: unknown) => crea(input),
   modificaSpesaFissaAzione: (id: string, input: unknown) => modifica(id, input),
@@ -254,33 +254,121 @@ const assicurazione: SpesaFissa = {
 };
 
 describe('SpesaFissaFoglio, modifica', () => {
-  it('parte dai valori della voce e salva con la modifica', async () => {
+  it('parte dai valori della voce; senza cambiare niente chiude senza scrivere', () => {
     const { onSalvato } = monta({ voce: tidal });
     expect(screen.getByLabelText('Nome')).toHaveValue('Tidal');
     expect(screen.getByLabelText('Importo')).toHaveValue('10,99');
     expect(screen.getByLabelText('Giorno del mese')).toHaveValue('20');
     expect(screen.getByLabelText('Categoria')).toHaveValue('cat-abb');
+    salva();
+    expect(onSalvato).toHaveBeenCalled();
+    expect(modifica).not.toHaveBeenCalled();
+  });
+
+  it('cambia solo l importo: manda solo l importo', async () => {
+    const { onSalvato } = monta({ voce: tidal });
     scrivi('Importo', '12,40');
     salva();
     await waitFor(() => expect(onSalvato).toHaveBeenCalled());
     expect(crea).not.toHaveBeenCalled();
-    expect(modifica).toHaveBeenCalledWith(
-      'v1',
-      expect.objectContaining({ importo: 12.4, giornoAddebito: 20, primoAddebito: '2026-12-20', frequenzaMesi: 1 }),
-    );
+    expect(modifica).toHaveBeenCalledWith('v1', { importo: 12.4 });
   });
 
-  it('voce a rate: la data è il prossimo addebito e la prima rata è quella in arrivo', async () => {
+  it('cambia solo il nome: manda solo il nome', async () => {
+    const { onSalvato } = monta({ voce: tidal });
+    scrivi('Nome', ' Tidal HiFi ');
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    expect(modifica).toHaveBeenCalledWith('v1', { nome: 'Tidal HiFi' });
+  });
+
+  it('cambia il giorno: manda il nuovo programma', async () => {
+    const { onSalvato } = monta({ voce: tidal });
+    scrivi('Giorno del mese', '5');
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    expect(modifica).toHaveBeenCalledWith('v1', {
+      frequenzaMesi: 1,
+      primoAddebito: '2027-01-05',
+      giornoAddebito: 5,
+      importo: 10.99,
+      importiRate: null,
+    });
+  });
+
+  it('cambia il conto e la categoria: li manda, e solo quelli', async () => {
+    const { onSalvato } = monta({ voce: tidal });
+    fireEvent.change(screen.getByLabelText('Conto'), { target: { value: 'c-risp' } });
+    fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: '' } });
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    expect(modifica).toHaveBeenCalledWith('v1', { accountId: 'c-risp', categoriaId: null });
+  });
+
+  it('conto archiviato: se ne vede il nome e, se non lo cambi, non si manda', async () => {
+    const archiviata = { ...tidal, accountId: 'c-vecchio' };
+    const { onSalvato } = monta({ voce: archiviata, contiArchiviati: [{ id: 'c-vecchio', nome: 'Vecchia carta' }] });
+    expect(screen.getByLabelText('Conto')).toHaveValue('c-vecchio');
+    expect(screen.getByRole('option', { name: 'Vecchia carta (archiviato)' })).toBeInTheDocument();
+    scrivi('Nome', 'Tidal HiFi');
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    const [, patch] = modifica.mock.calls[0] as [string, Record<string, unknown>];
+    expect(patch).toEqual({ nome: 'Tidal HiFi' });
+    expect(patch).not.toHaveProperty('accountId');
+  });
+
+  it('conto archiviato cambiato a un altro: si manda il nuovo', async () => {
+    const { onSalvato } = monta({ voce: { ...tidal, accountId: 'c-vecchio' } });
+    expect(screen.getByRole('option', { name: 'Conto archiviato' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Conto'), { target: { value: 'c-main' } });
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    expect(modifica).toHaveBeenCalledWith('v1', { accountId: 'c-main' });
+  });
+
+  it('voce a rate: la data è il prossimo addebito e la prima rata è quella in arrivo', () => {
     // 15 settembre 2026 era la rata 1 (230); il prossimo addebito è il 15 marzo 2027, rata 2 (190)
-    const { onSalvato } = monta({ voce: assicurazione });
+    monta({ voce: assicurazione });
     expect(screen.getByLabelText('Data del prossimo addebito')).toHaveValue('2027-03-15');
     expect(screen.getByLabelText('1ª rata')).toHaveValue('190');
     expect(screen.getByLabelText('2ª rata')).toHaveValue('230');
+  });
+
+  it('voce a rate, rata cambiata senza toccare la data: le rate tornano nell ordine salvato', async () => {
+    const { onSalvato } = monta({ voce: assicurazione });
+    scrivi('2ª rata', '200'); // è la rata salvata per prima: 230 -> 200
     salva();
     await waitFor(() => expect(onSalvato).toHaveBeenCalled());
-    expect(modifica).toHaveBeenCalledWith(
-      'v2',
-      expect.objectContaining({ importo: 190, importiRate: [190, 230], primoAddebito: '2027-03-15', giornoAddebito: 15 }),
-    );
+    expect(modifica).toHaveBeenCalledWith('v2', { importiRate: [200, 190], importo: 200 });
+  });
+
+  it('voce a rate, nuova data: riparte da quella data con le rate come mostrate', async () => {
+    const { onSalvato } = monta({ voce: assicurazione });
+    scrivi('Data del prossimo addebito', '2027-04-01');
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    expect(modifica).toHaveBeenCalledWith('v2', {
+      frequenzaMesi: 6,
+      primoAddebito: '2027-04-01',
+      giornoAddebito: 1,
+      importo: 190,
+      importiRate: [190, 230],
+    });
+  });
+
+  it('cambia la frequenza: manda il nuovo programma', async () => {
+    const { onSalvato } = monta({ voce: tidal });
+    fireEvent.click(screen.getByRole('radio', { name: 'Ogni anno' }));
+    scrivi('Data del prossimo addebito', '2027-05-20');
+    salva();
+    await waitFor(() => expect(onSalvato).toHaveBeenCalled());
+    expect(modifica).toHaveBeenCalledWith('v1', {
+      frequenzaMesi: 12,
+      primoAddebito: '2027-05-20',
+      giornoAddebito: 20,
+      importo: 10.99,
+      importiRate: null,
+    });
   });
 });

@@ -126,7 +126,7 @@ export async function modificaSpesaFissa(
   supabase: SupabaseClient,
   id: string,
   input: Partial<
-    Pick<SpesaFissa, 'nome' | 'importo' | 'importiRate' | 'accountId' | 'categoriaId' | 'frequenzaMesi' | 'primoAddebito' | 'giornoAddebito'>
+    Pick<SpesaFissa, 'nome' | 'importo' | 'importiRate' | 'accountId' | 'categoriaId' | 'frequenzaMesi' | 'primoAddebito' | 'giornoAddebito' | 'creataIl'>
   >,
   oggi: string
 ): Promise<void> {
@@ -139,6 +139,7 @@ export async function modificaSpesaFissa(
   if (input.frequenzaMesi !== undefined) patch.frequenza_mesi = input.frequenzaMesi;
   if (input.primoAddebito !== undefined) patch.primo_addebito = input.primoAddebito;
   if (input.giornoAddebito !== undefined) patch.giorno_addebito = input.giornoAddebito;
+  if (input.creataIl !== undefined) patch.creata_il = input.creataIl;
   const { error } = await supabase.from('spese_fisse').update(patch).eq('id', id);
   if (error) throw error;
 }

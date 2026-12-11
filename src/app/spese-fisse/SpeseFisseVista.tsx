@@ -22,12 +22,14 @@ export function SpeseFisseVista({
   voci,
   conti,
   categorie,
+  contiArchiviati = [],
   oggi,
   apriNuova,
 }: {
   voci: SpesaFissa[];
   conti: ContoScelta[];
   categorie: { id: string; nome: string }[];
+  contiArchiviati?: { id: string; nome: string }[];
   oggi: string;
   apriNuova: boolean;
 }) {
@@ -119,6 +121,7 @@ export function SpeseFisseVista({
           <SpesaFissaFoglio
             conti={conti}
             categorie={categorie}
+            contiArchiviati={contiArchiviati}
             oggi={oggi}
             voce={foglio === 'nuova' ? undefined : foglio}
             onSalvato={() => setFoglio(null)}

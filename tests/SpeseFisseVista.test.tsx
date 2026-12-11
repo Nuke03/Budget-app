@@ -4,8 +4,8 @@ import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-li
 import { assertNessunaParolaVietata } from './helpers/paroleVietate';
 import type { SpesaFissa } from '@/lib/calculations/speseFisse';
 
-const ferma = vi.fn(async (_id?: string) => {});
-const modifica = vi.fn(async (_id?: string, _input?: unknown) => {});
+const ferma = vi.fn<(id: string) => Promise<void>>(async () => {});
+const modifica = vi.fn<(id: string, input: unknown) => Promise<void>>(async () => {});
 vi.mock('@/app/spese-fisse/actions', () => ({
   creaSpesaFissaAzione: vi.fn(async () => {}),
   modificaSpesaFissaAzione: (id: string, input: unknown) => modifica(id, input),
@@ -120,7 +120,7 @@ describe('SpeseFisseVista', () => {
     const dialogo = screen.getByRole('dialog', { name: 'Modifica la spesa fissa' });
     fireEvent.change(within(dialogo).getByLabelText('Importo'), { target: { value: '12,40' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Salva' }));
-    await waitFor(() => expect(modifica).toHaveBeenCalledWith('v1', expect.objectContaining({ importo: 12.4 })));
+    await waitFor(() => expect(modifica).toHaveBeenCalledWith('v1', { importo: 12.4 }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 

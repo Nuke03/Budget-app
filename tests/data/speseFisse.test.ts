@@ -176,6 +176,11 @@ describe('modificaSpesaFissa', () => {
     expect(arg(calls, 'spese_fisse', 'update')![0]).toEqual({ importo: 15, giorno_addebito: 20, importi_rate: [1, 2], modificata_il: '2026-04-20' });
     expect(arg(calls, 'spese_fisse', 'eq')).toEqual(['id', 'f1']);
   });
+  it('una nuova data di partenza riporta anche creata_il', async () => {
+    const { client, calls } = fake({ spese_fisse: { data: null, error: null } });
+    await modificaSpesaFissa(client, 'f1', { primoAddebito: '2026-06-01', creataIl: '2026-04-20' }, '2026-04-20');
+    expect(arg(calls, 'spese_fisse', 'update')![0]).toEqual({ primo_addebito: '2026-06-01', creata_il: '2026-04-20', modificata_il: '2026-04-20' });
+  });
   it('rilancia l errore', async () => {
     const { client } = fake({ spese_fisse: { data: null, error: new Error('boom') } });
     await expect(modificaSpesaFissa(client, 'f1', { nome: 'x' }, '2026-04-20')).rejects.toThrow('boom');
