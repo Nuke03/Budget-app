@@ -6,7 +6,6 @@ legge questo file più i documenti citati.
 
 ## Da fare (Fabio)
 
-- Spese fisse: la migrazione 0017 (`supabase/migrations/0017_spese_fisse.sql`) va lanciata a mano nel SQL editor di Supabase, poi il test `supabase/tests/spese_fisse_0017.sql`. Deve uscire il NOTICE "spese_fisse_0017: tutti i controlli OK". Nessuno dei due è ancora stato eseguito. Senza la migrazione l'app funziona lo stesso: Home e cron delle 16:00 trattano le spese fisse come assenti.
 - Spese fisse, prova dal vivo (non ancora fatta: in fase di build non era possibile aprire il browser). Con l'account personale: Tidal, e un'assicurazione con due rate diverse sul conto riserva. Controllare il disponibile, "Oggi è uscito", la riga dello spostamento, "Ferma", e che "Annulla" su una spesa registrata da sola non la faccia tornare.
 - Agevolazioni: il fix della data DSU (commit `cdf645d`) è sullo stesso branch `fix/agevolazioni-data-dsu` e non è ancora in produzione.
 - La migrazione 0015 (`supabase/migrations/0015_agevolazioni.sql`) risulta applicata tra il 21 e il 25 novembre 2026. Se non è già stato fatto, eseguire a mano il test `supabase/tests/agevolazioni_0015.sql` (finisce con rollback).
@@ -372,7 +371,7 @@ Le note rimandate della pulizia e le rifiniture di fumetti e rientri sono fatte.
 
 ### Spese fisse (11 dicembre 2026)
 
-Spec: `docs/superpowers/specs/2026-12-11-spese-fisse-design.md`. Pagina: Altro → Spese fisse (`/spese-fisse`). Migrazione 0017 da lanciare (vedi "Da fare"). Cosa c'è ora:
+Spec: `docs/superpowers/specs/2026-12-11-spese-fisse-design.md`. Pagina: Altro → Spese fisse (`/spese-fisse`). Migrazione 0017 lanciata da Fabio il 12 dicembre 2026, test `supabase/tests/spese_fisse_0017.sql` passato. Cosa c'è ora:
 - Ogni voce ricorda il suo giorno: una voce del 31 cade all'ultimo giorno dei mesi più corti e torna al 31.
 - Mensile: l'intera cifra esce dal disponibile prima dell'addebito. Ogni 2 o più mesi: una quota ogni mese.
 - Voce su un conto fuori dal disponibile: la Home chiede di spostare la rata del mese ("Tra N mesi arriva …: sposta … sul …"). Una notifica del telefono per voce al mese, il primo giorno in cui c'è da spostare.
