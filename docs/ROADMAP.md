@@ -7,7 +7,7 @@ legge questo file più i documenti citati.
 ## Da fare (Fabio)
 
 - Spese fisse, prova dal vivo (non ancora fatta: in fase di build non era possibile aprire il browser). Con l'account personale: Tidal, e un'assicurazione con due rate diverse sul conto riserva. Controllare il disponibile, "Oggi è uscito", la riga dello spostamento, "Ferma", e che "Annulla" su una spesa registrata da sola non la faccia tornare.
-- Agevolazioni: il fix della data DSU (commit `cdf645d`) è sullo stesso branch `fix/agevolazioni-data-dsu` e non è ancora in produzione.
+- Agevolazioni: il fix della data DSU (commit `cdf645d`) è in produzione dal 12 dicembre 2026, insieme alle spese fisse (PR #1). Da provare dal telefono: con una data DSU dopo oggi deve comparire il messaggio chiaro, non "non sono riuscito a salvare".
 - La migrazione 0015 (`supabase/migrations/0015_agevolazioni.sql`) risulta applicata tra il 21 e il 25 novembre 2026. Se non è già stato fatto, eseguire a mano il test `supabase/tests/agevolazioni_0015.sql` (finisce con rollback).
 - La migrazione 0016 (`supabase/migrations/0016_icone_categorie.sql`, icone delle categorie) va lanciata a mano nel SQL editor di Supabase.
 - Possibile seguito di Agevolazioni e scadenze: la lezione "Gli aiuti che si chiedono" mostra sempre "Per esempio"; collegarla ai numeri di chi legge (ISEE valido, voci da controllare) aggiungerebbe letture a Impara, appena alleggerita.
