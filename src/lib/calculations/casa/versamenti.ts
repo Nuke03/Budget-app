@@ -97,12 +97,20 @@ export function prossimoVersamento(input: {
 }): { riga: RigaMese; scadenza: string } | null {
   const mese = meseSuccessivo(meseRomaISO(new Date(`${input.oggi}T12:00:00Z`)));
   const riga = righeVersamento({ ...input, oggi: mese }).find((r) => r.mese === mese);
-  const piani = [...input.piani].sort((a, b) => a.plan.validoDal.localeCompare(b.plan.validoDal));
-  const piano = pianoInVigore(piani, mese);
-  if (!riga || !piano) return null;
+  const scadenza = scadenzaDelMese(input.piani, mese);
+  if (!riga || !scadenza) return null;
+  return { riga, scadenza };
+}
+
+// Il giorno entro cui va versata la quota del mese (primo giorno, YYYY-MM-01): il giorno del piano in
+// vigore quel mese, al massimo l'ultimo del mese. null se nessun piano è in vigore.
+export function scadenzaDelMese(piani: PlanBundle[], mese: string): string | null {
+  const ordinati = [...piani].sort((a, b) => a.plan.validoDal.localeCompare(b.plan.validoDal));
+  const piano = pianoInVigore(ordinati, mese);
+  if (!piano) return null;
   const ultimo = new Date(Date.UTC(Number(mese.slice(0, 4)), Number(mese.slice(5, 7)), 0)).getUTCDate();
   const giorno = Math.min(Math.max(1, piano.plan.giornoVersamento), ultimo);
-  return { riga, scadenza: `${mese.slice(0, 8)}${String(giorno).padStart(2, '0')}` };
+  return `${mese.slice(0, 8)}${String(giorno).padStart(2, '0')}`;
 }
 
 export function riservaDaRighe(righe: RigaMese[]): number {

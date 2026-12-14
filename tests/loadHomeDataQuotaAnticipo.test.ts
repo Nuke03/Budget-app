@@ -46,3 +46,35 @@ describe('calcolaNumeriDisponibile: la quota di casa del mese dopo', () => {
     expect(numeri({ ultimaEntrata: new Date('2026-12-10T09:00:00Z'), stato: null }).anticipoCasa).toBe(0);
   });
 });
+
+describe('calcolaNumeriDisponibile: la quota del mese che scade con lo stipendio', () => {
+  // Il 3 gennaio: 500 già versati per l'affitto, mancano 530 da versare entro il 10, giorno dello stipendio.
+  const GEN3 = new Date('2027-01-03T12:00:00Z');
+  const gennaio = { mese: '2027-01-01', atteso: 1030, versato: 500, mancano: 530 };
+  const statoGen = () =>
+    ({ riservaVersamento: 530, debitoDaRestituire: 0, righe: [gennaio], scadenzaMese: '2027-01-10', prossimo: null } as unknown as CasaStato);
+  const conto280 = { ...conto, saldoAttuale: 280 };
+  const calcola = (today: Date, ultimaEntrata: Date | null | undefined) =>
+    calcolaNumeriDisponibile({
+      contiLetti: [conto280], goals: [], speso: {}, conferme: {}, rientriGrezzi: { rientri: [], spostamenti: [] },
+      pivaLetta: null, stato: statoGen(), transazioni: [], today,
+      ...(ultimaEntrata !== undefined ? { ultimaEntrata } : {}),
+    });
+
+  it('prima dello stipendio i 530 non sono riservati: li paga lo stipendio del 10', () => {
+    const n = calcola(GEN3, new Date('2026-12-10T09:00:00Z'));
+    expect(n.riservati.casa).toBe(0);
+    expect(n.rinvioCasa).toEqual(gennaio);
+    expect(n.disponibileReale).toBe(280);
+  });
+
+  it('passato il 10 senza versamento i 530 tornano riservati', () => {
+    const n = calcola(new Date('2027-01-11T12:00:00Z'), new Date('2027-01-10T09:00:00Z'));
+    expect(n.riservati.casa).toBe(530);
+    expect(n.rinvioCasa).toBeNull();
+  });
+
+  it('chi non passa la data dell entrata ha i numeri di prima', () => {
+    expect(calcola(GEN3, undefined).riservati.casa).toBe(530);
+  });
+});

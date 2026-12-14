@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { anticipoVersamento, riservaPersonale } from '@/lib/calculations/casa/riservoVersamento';
+import { anticipoVersamento, rinvioVersamento, riservaPersonale } from '@/lib/calculations/casa/riservoVersamento';
 import { righeVersamento } from '@/lib/calculations/casa/versamenti';
 import { debitiMembri } from '@/lib/calculations/casa/debitiMembri';
 import { computeDisponibileLibero } from '@/lib/calculations/disponibile';
@@ -129,5 +129,29 @@ describe('anticipoVersamento', () => {
   it('niente da versare o niente quota: 0', () => {
     expect(anticipoVersamento({ ...prossimo, riga: { ...prossimo.riga, versato: 1030, mancano: 0 } }, '2027-01-10')).toBe(0);
     expect(anticipoVersamento(null, '2027-01-10')).toBe(0);
+  });
+});
+
+describe('rinvioVersamento', () => {
+  const gennaio = { mese: '2027-01-01', atteso: 1030, versato: 500, mancano: 530 };
+
+  it('la quota del mese che scade il giorno della prossima entrata o dopo aspetta quella entrata', () => {
+    expect(rinvioVersamento({ righe: [gennaio], scadenzaMese: '2027-01-10', oggi: '2027-01-03', prossimaEntrata: '2027-01-10' })).toEqual(gennaio);
+  });
+
+  it('se scade prima della prossima entrata resta riservata', () => {
+    expect(rinvioVersamento({ righe: [gennaio], scadenzaMese: '2027-01-05', oggi: '2027-01-03', prossimaEntrata: '2027-01-10' })).toBeNull();
+  });
+
+  it('il giorno della scadenza, o dopo, resta riservata: è dovuta', () => {
+    expect(rinvioVersamento({ righe: [gennaio], scadenzaMese: '2027-01-10', oggi: '2027-01-10', prossimaEntrata: '2027-02-10' })).toBeNull();
+    expect(rinvioVersamento({ righe: [gennaio], scadenzaMese: '2027-01-10', oggi: '2027-01-12', prossimaEntrata: '2027-01-12' })).toBeNull();
+  });
+
+  it('i mesi passati non si rinviano mai, e senza riga del mese o senza mancanti niente', () => {
+    const dicembre = { mese: '2026-12-01', atteso: 1030, versato: 0, mancano: 1030 };
+    expect(rinvioVersamento({ righe: [dicembre], scadenzaMese: '2027-01-10', oggi: '2027-01-03', prossimaEntrata: '2027-01-10' })).toBeNull();
+    expect(rinvioVersamento({ righe: [{ ...gennaio, versato: 1030, mancano: 0 }], scadenzaMese: '2027-01-10', oggi: '2027-01-03', prossimaEntrata: '2027-01-10' })).toBeNull();
+    expect(rinvioVersamento({ righe: [gennaio], scadenzaMese: null, oggi: '2027-01-03', prossimaEntrata: '2027-01-10' })).toBeNull();
   });
 });

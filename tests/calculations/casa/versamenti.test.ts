@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { prossimoVersamento, righeVersamento, riservaDaRighe } from '@/lib/calculations/casa/versamenti';
+import { prossimoVersamento, righeVersamento, riservaDaRighe, scadenzaDelMese } from '@/lib/calculations/casa/versamenti';
 import type { PlanBundle } from '@/lib/data/householdPlans';
 import type { PlanShare, Transfer } from '@/lib/types';
 
@@ -173,5 +173,16 @@ describe('prossimoVersamento', () => {
   it('senza piano per il mese dopo, o senza quota per chi guarda: null', () => {
     expect(prossimoVersamento({ userId: 'u1', oggi: '2026-12-14', piani: [], membri: soloU1, transfers: [] })).toBeNull();
     expect(prossimoVersamento({ userId: 'u9', oggi: '2026-12-14', piani: [pianoGennaio], membri: soloU1, transfers: [] })).toBeNull();
+  });
+});
+
+describe('scadenzaDelMese', () => {
+  it('il giorno del piano in vigore nel mese, al massimo la fine del mese', () => {
+    const p = piano('2026-10-01', [quota(1, 'u1', 777)]);
+    expect(scadenzaDelMese([p], '2026-11-01')).toBe('2026-11-05');
+    expect(scadenzaDelMese([{ ...p, plan: { ...p.plan, giornoVersamento: 31 } }], '2027-02-01')).toBe('2027-02-28');
+  });
+  it('senza piano in vigore: null', () => {
+    expect(scadenzaDelMese([piano('2027-01-01', [])], '2026-12-01')).toBeNull();
   });
 });

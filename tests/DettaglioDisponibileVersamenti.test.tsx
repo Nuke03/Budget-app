@@ -53,3 +53,17 @@ describe('DettaglioDisponibile: quota di casa del mese dopo', () => {
     expect(within(riga).getByText(`-${formatEuro(1030)}`)).toBeInTheDocument();
   });
 });
+
+describe('DettaglioDisponibile: quota del mese pagata dalla prossima entrata', () => {
+  it('la quota rinviata non compare fra le cose di casa tolte dal disponibile', () => {
+    const gennaio = { mese: '2027-01-01', atteso: 1030, versato: 500, mancano: 530 };
+    const stato = {
+      me: { userId: 'A' }, membri: [], righe: [gennaio], debiti: [], crediti: {}, avvisoArretrati: false,
+      riservaVersamento: 0, debitoDaRestituire: 0, rinviata: gennaio,
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    render(<DettaglioDisponibile accounts={[]} casa={{ aggiunta: null, stato: stato as any }} goals={[]} />);
+    expect(screen.queryByText('Versamento alla casa, gennaio')).not.toBeInTheDocument();
+    expect(screen.getByText(`Versamento alla casa di gennaio, ${formatEuro(530)}: scade con la prossima entrata, lo paga quella.`)).toBeInTheDocument();
+  });
+});

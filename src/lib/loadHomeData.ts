@@ -36,7 +36,7 @@ import {
 } from '@/lib/calculations/stipendio';
 import { anniScadenzeHome, casaDelMese, finestraIncassi, inizioLetturaIncassi, inizioMesiFa, speseUltimiMesi } from '@/lib/pivaHome';
 import { stimaDataTarget } from '@/lib/calculations/stimaDataTarget';
-import { anticipoVersamento } from '@/lib/calculations/casa/riservoVersamento';
+import { anticipoVersamento, rinvioVersamento } from '@/lib/calculations/casa/riservoVersamento';
 import { accantonatoObiettivo } from '@/lib/calculations/accantonato';
 import { leggiPromemoriaUtenteCompleto } from '@/lib/data/notifiche';
 import { euroInFrase, formatEuro } from '@/lib/format';
@@ -478,13 +478,17 @@ export function calcolaNumeriDisponibile(i: {
 
   // Con lo stipendio fisso la quota di casa si conta sul mese dello stipendio: niente anticipo.
   const conStipendio = !!(pivaLetta && piva && pivaLetta.settings.stipendioMensile !== null);
-  const anticipoCasa =
-    i.ultimaEntrata !== undefined && !conStipendio
-      ? anticipoVersamento(stato?.prossimo ?? null, format(stimaDataTarget(i.ultimaEntrata, today), 'yyyy-MM-dd'))
-      : 0;
+  const prossimaEntrata =
+    i.ultimaEntrata !== undefined && !conStipendio ? format(stimaDataTarget(i.ultimaEntrata, today), 'yyyy-MM-dd') : null;
+  const anticipoCasa = prossimaEntrata ? anticipoVersamento(stato?.prossimo ?? null, prossimaEntrata) : 0;
+  // La quota del mese che scade con la prossima entrata la paga quell'entrata: fino ad allora non si toglie.
+  const rinvioCasa =
+    prossimaEntrata && stato
+      ? rinvioVersamento({ righe: stato.righe, scadenzaMese: stato.scadenzaMese ?? null, oggi, prossimaEntrata })
+      : null;
   const riservati = {
     obiettivi: riservatoObiettivi(goalsConSpeso, today),
-    casa: (stato?.riservaVersamento ?? 0) + anticipoCasa,
+    casa: (stato?.riservaVersamento ?? 0) - (rinvioCasa?.mancano ?? 0) + anticipoCasa,
     debiti: stato?.debitoDaRestituire ?? 0,
     tasse: piva ? totaleInSospeso(piva.inSospeso) : 0,
     fisse: fisse.riserva,
@@ -529,6 +533,7 @@ export function calcolaNumeriDisponibile(i: {
     goalsConSpeso,
     riservati,
     anticipoCasa,
+    rinvioCasa,
     disponibileReale,
     disponibileLibero,
     stipendio,
@@ -618,16 +623,18 @@ export async function loadHomeBase(
     stipendio: homeStipendio,
     contiDisponibile,
       anticipoCasa,
+    rinvioCasa,
   } = calcolaNumeriDisponibile({ contiLetti, goals, speso, conferme, rientriGrezzi, pivaLetta, stato: casa?.stato ?? null, transazioni, today, speseFisse, ultimaEntrata });
   // La Home mostra la quota del mese dopo fra le cose di casa messe da parte: stessa cifra del disponibile.
   const casaHome: CasaPerHome | null =
-    casa?.stato && anticipoCasa > 0 && casa.stato.prossimo
+    casa?.stato && (anticipoCasa > 0 || rinvioCasa)
       ? {
           ...casa,
           stato: {
             ...casa.stato,
-            riservaVersamento: casa.stato.riservaVersamento + anticipoCasa,
-            anticipo: { ...casa.stato.prossimo.riga, mancano: anticipoCasa },
+            riservaVersamento: casa.stato.riservaVersamento + anticipoCasa - (rinvioCasa?.mancano ?? 0),
+            anticipo: anticipoCasa > 0 && casa.stato.prossimo ? { ...casa.stato.prossimo.riga, mancano: anticipoCasa } : null,
+            rinviata: rinvioCasa,
           },
         }
       : casa;

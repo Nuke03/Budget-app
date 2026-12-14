@@ -56,6 +56,7 @@ describe('loadCasaStato', () => {
       transfers: [versamento('v1', 'B', 100, '2026-12-01')],
     });
     expect(s.prossimo).toEqual({ riga: { mese: '2026-12-01', atteso: 780, versato: 100, mancano: 680 }, scadenza: '2026-12-05' });
+    expect(s.scadenzaMese).toBe('2026-11-05');
   });
 
   it('prossimo: null senza piano', async () => {

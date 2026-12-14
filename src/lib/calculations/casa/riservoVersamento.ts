@@ -25,3 +25,18 @@ export function anticipoVersamento(
   if (!prossimo || prossimo.scadenza >= prossimaEntrata) return 0;
   return arrotonda(Math.max(0, prossimo.riga.mancano));
 }
+
+// La quota del mese in corso che scade il giorno della prossima entrata o dopo: la paga quell'entrata,
+// quindi fino ad allora non si toglie dal disponibile. Il giorno della scadenza, o dopo, è dovuta e
+// torna riservata. I mesi passati non si rinviano mai. null se non c'è niente da rinviare.
+export function rinvioVersamento(input: {
+  righe: RigaMese[];
+  scadenzaMese: string | null;
+  oggi: string;
+  prossimaEntrata: string;
+}): RigaMese | null {
+  const { scadenzaMese, oggi, prossimaEntrata } = input;
+  if (!scadenzaMese || scadenzaMese <= oggi || scadenzaMese < prossimaEntrata) return null;
+  const riga = input.righe.find((r) => r.mese === `${oggi.slice(0, 7)}-01`);
+  return riga && riga.mancano > 0 ? riga : null;
+}

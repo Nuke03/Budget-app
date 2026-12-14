@@ -164,17 +164,19 @@ export function spiegaRiserva(input: {
   debitoDaRestituire: number;
   // La quota del mese dopo, già messa da parte perché scade prima della prossima entrata.
   anticipo?: RigaMese | null;
+  // La quota del mese che scade con la prossima entrata o dopo: la paga quella, non è messa da parte.
+  rinviata?: RigaMese | null;
 }): Spiegazione {
   const { righe, debitoDaRestituire } = input;
   const anticipo = input.anticipo && input.anticipo.mancano > 0 ? input.anticipo : null;
-  const ingredienti = [...righe.filter((r) => r.mancano > 0), ...(anticipo ? [anticipo] : [])].map((r) => ({
-    etichetta: `Versamento alla casa, ${nomeMese(r.mese)}`,
-    valore: r.mancano,
-  }));
+  const rinviata = input.rinviata ?? null;
+  const ingredienti = [...righe.filter((r) => r.mancano > 0 && r.mese !== rinviata?.mese), ...(anticipo ? [anticipo] : [])].map(
+    (r) => ({ etichetta: `Versamento alla casa, ${nomeMese(r.mese)}`, valore: r.mancano })
+  );
   if (debitoDaRestituire > 0) ingredienti.push({ etichetta: 'Da restituire', valore: debitoDaRestituire });
-  const formula = anticipo
-    ? `Il versamento di ogni mese è riservato dall'inizio del mese, finché non lo registri. Quello di ${nomeMese(anticipo.mese)} scade prima della prossima entrata: è già messo da parte.`
-    : "Il versamento di ogni mese è riservato dall'inizio del mese, finché non lo registri.";
+  let formula = "Il versamento di ogni mese è riservato dall'inizio del mese, finché non lo registri.";
+  if (rinviata) formula += ` Quello di ${nomeMese(rinviata.mese)} scade con la prossima entrata: lo paga quella.`;
+  if (anticipo) formula += ` Quello di ${nomeMese(anticipo.mese)} scade prima della prossima entrata: è già messo da parte.`;
   return {
     valore: arrotonda2(ingredienti.reduce((s, i) => s + i.valore, 0)),
     formula,

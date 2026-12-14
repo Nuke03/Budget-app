@@ -9,7 +9,7 @@ import { calcolaRegistriCasa } from '@/lib/calculations/casa/registri';
 import { oggiRomaISO, meseRomaISO } from '@/lib/calculations/casa/oggi';
 import { riservaPersonale } from '@/lib/calculations/casa/riservoVersamento';
 import type { DebitoMembro } from '@/lib/calculations/casa/debitiMembri';
-import { pianoDelMese, prossimoVersamento, type RigaMese } from '@/lib/calculations/casa/versamenti';
+import { pianoDelMese, prossimoVersamento, scadenzaDelMese, type RigaMese } from '@/lib/calculations/casa/versamenti';
 import type { HouseholdMember } from '@/lib/types';
 
 export interface CasaStato {
@@ -29,6 +29,11 @@ export interface CasaStato {
   prossimo?: { riga: RigaMese; scadenza: string } | null;
   // La parte di `prossimo` che la Home ha già messo da parte (ed è dentro riservaVersamento). Solo per mostrarla.
   anticipo?: RigaMese | null;
+  // Il giorno entro cui va versata la quota del mese in corso; null senza piano in vigore. Assente nei dati di prova.
+  scadenzaMese?: string | null;
+  // La quota del mese che la Home non toglie ancora (scade con la prossima entrata o dopo): già fuori da
+  // riservaVersamento. Solo per mostrarla.
+  rinviata?: RigaMese | null;
   debiti: DebitoMembro[];
   debitoDaRestituire: number;
   crediti: Record<string, number>;
@@ -79,6 +84,7 @@ export async function loadCasaStato(
     righeCasa: Object.values(righePerMembro).flat(),
     riservaVersamento,
     prossimo,
+    scadenzaMese: scadenzaDelMese(piani, meseRomaISO(now)),
     debiti,
     debitoDaRestituire: riservaDebiti,
     crediti,

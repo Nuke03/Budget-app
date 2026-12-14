@@ -151,6 +151,15 @@ describe('spiegaRiserva', () => {
     const testo = [s.formula, ...s.ingredienti.map((i) => i.etichetta)].join(' ').toLowerCase();
     for (const p of PAROLE_VIETATE) expect(testo).not.toContain(p);
   });
+  it('la quota del mese che scade con la prossima entrata non è fra gli ingredienti, e la frase lo dice', () => {
+    const gennaio = { mese: '2027-01-01', atteso: 1030, versato: 500, mancano: 530 };
+    const s = spiegaRiserva({ righe: [gennaio], debitoDaRestituire: 0, rinviata: gennaio });
+    expect(s.valore).toBe(0);
+    expect(s.ingredienti).toEqual([]);
+    expect(s.formula).toContain('Quello di gennaio scade con la prossima entrata: lo paga quella.');
+    const testo = [s.formula, ...s.ingredienti.map((x) => x.etichetta)].join(' ').toLowerCase();
+    for (const p of PAROLE_VIETATE) expect(testo).not.toContain(p);
+  });
 });
 
 describe('spiegaDaParte', () => {

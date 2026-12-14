@@ -62,9 +62,12 @@ export function DettaglioDisponibile({
   const stato = casa?.stato ?? null;
   const nomeDi = (userId: string): string =>
     stato?.membri.find((m) => m.userId === userId)?.displayName ?? 'un altro membro';
-  // Le quote mancanti, più quella del mese dopo se la Home l'ha già messa da parte.
+  // Le quote mancanti (meno quella che paga la prossima entrata), più quella del mese dopo se la Home l'ha già messa da parte.
   const righeDaVersare = stato
-    ? [...stato.righe.filter((r) => r.mancano > 0), ...(stato.anticipo && stato.anticipo.mancano > 0 ? [stato.anticipo] : [])]
+    ? [
+        ...stato.righe.filter((r) => r.mancano > 0 && r.mese !== stato.rinviata?.mese),
+        ...(stato.anticipo && stato.anticipo.mancano > 0 ? [stato.anticipo] : []),
+      ]
     : [];
   const debitiMiei = stato ? stato.debiti.filter((d) => d.debitoreId === stato.me.userId) : [];
   const debitiVersoDiMe = stato ? stato.debiti.filter((d) => d.creditoreId === stato.me.userId) : [];
@@ -147,7 +150,7 @@ export function DettaglioDisponibile({
         </Gruppo>
       ) : null}
 
-      {haRiserva || haInfoCasa || statoNonLetto ? (
+      {haRiserva || haInfoCasa || statoNonLetto || stato?.rinviata ? (
         <Gruppo titolo="Casa" subtotale={-totaleCasa}>
           {righeDaVersare.map((r) => (
             <Riga
@@ -163,11 +166,16 @@ export function DettaglioDisponibile({
               valore={`-${formatEuro(d.importo)}`}
             />
           ))}
+          {stato?.rinviata ? (
+            <p className="text-xs text-ink-2">
+              {`Versamento alla casa di ${nomeMese(stato.rinviata.mese)}, ${formatEuro(stato.rinviata.mancano)}: scade con la prossima entrata, lo paga quella.`}
+            </p>
+          ) : null}
           {statoNonLetto ? (
             <p className="text-xs text-ink-2">Non riesco a leggere la casa: il disponibile non tiene conto della quota.</p>
           ) : null}
           {haRiserva && stato ? (
-            <ComeSiCalcola etichetta="Come si calcola la parte di casa" spiegazione={spiegaRiserva({ righe: stato.righe, debitoDaRestituire: stato.debitoDaRestituire, anticipo: stato.anticipo ?? null })} />
+            <ComeSiCalcola etichetta="Come si calcola la parte di casa" spiegazione={spiegaRiserva({ righe: stato.righe, debitoDaRestituire: stato.debitoDaRestituire, anticipo: stato.anticipo ?? null, rinviata: stato.rinviata ?? null })} />
           ) : null}
           {haInfoCasa ? (
             <div className="flex flex-col gap-1 text-xs text-ink-2">
