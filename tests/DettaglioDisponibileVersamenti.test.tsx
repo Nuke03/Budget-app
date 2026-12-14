@@ -39,3 +39,17 @@ describe('DettaglioDisponibile: conferme', () => {
     expect(screen.getByText('messo da parte finora')).toBeInTheDocument();
   });
 });
+
+describe('DettaglioDisponibile: quota di casa del mese dopo', () => {
+  it('la quota già messa da parte compare fra le cose di casa, con il suo mese', () => {
+    const stato = {
+      me: { userId: 'A' }, membri: [], righe: [], debiti: [], crediti: {}, avvisoArretrati: false,
+      riservaVersamento: 1030, debitoDaRestituire: 0,
+      anticipo: { mese: '2027-01-01', atteso: 1030, versato: 0, mancano: 1030 },
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    render(<DettaglioDisponibile accounts={[]} casa={{ aggiunta: null, stato: stato as any }} goals={[]} />);
+    const riga = screen.getByText('Versamento alla casa, gennaio').parentElement as HTMLElement;
+    expect(within(riga).getByText(`-${formatEuro(1030)}`)).toBeInTheDocument();
+  });
+});

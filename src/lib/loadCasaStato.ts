@@ -9,7 +9,7 @@ import { calcolaRegistriCasa } from '@/lib/calculations/casa/registri';
 import { oggiRomaISO, meseRomaISO } from '@/lib/calculations/casa/oggi';
 import { riservaPersonale } from '@/lib/calculations/casa/riservoVersamento';
 import type { DebitoMembro } from '@/lib/calculations/casa/debitiMembri';
-import { pianoDelMese, type RigaMese } from '@/lib/calculations/casa/versamenti';
+import { pianoDelMese, prossimoVersamento, type RigaMese } from '@/lib/calculations/casa/versamenti';
 import type { HouseholdMember } from '@/lib/types';
 
 export interface CasaStato {
@@ -24,6 +24,11 @@ export interface CasaStato {
   // Le righe di tutta la casa: il check-in è della casa, non di chi guarda.
   righeCasa?: RigaMese[];
   riservaVersamento: number;
+  // La quota del mese dopo di chi guarda, con la scadenza: la Home la mette da parte già ora se scade
+  // prima della prossima entrata. Assente nei dati di prova.
+  prossimo?: { riga: RigaMese; scadenza: string } | null;
+  // La parte di `prossimo` che la Home ha già messo da parte (ed è dentro riservaVersamento). Solo per mostrarla.
+  anticipo?: RigaMese | null;
   debiti: DebitoMembro[];
   debitoDaRestituire: number;
   crediti: Record<string, number>;
@@ -57,6 +62,13 @@ export async function loadCasaStato(
   });
   const righe = righePerMembro[casa.me.userId] ?? [];
   const { riservaVersamento, riservaDebiti } = riservaPersonale({ righe, userId: casa.me.userId, debiti });
+  const prossimo = prossimoVersamento({
+    userId: casa.me.userId,
+    oggi: oggiRomaISO(now),
+    piani,
+    membri: casa.members.filter((m) => m.attivo !== false),
+    transfers: trasferimenti,
+  });
   return {
     householdId: casa.household.id,
     nomeCasa: casa.household.nome,
@@ -66,6 +78,7 @@ export async function loadCasaStato(
     righe,
     righeCasa: Object.values(righePerMembro).flat(),
     riservaVersamento,
+    prossimo,
     debiti,
     debitoDaRestituire: riservaDebiti,
     crediti,

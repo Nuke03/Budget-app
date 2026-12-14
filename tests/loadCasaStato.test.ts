@@ -49,6 +49,20 @@ function stato(
 }
 
 describe('loadCasaStato', () => {
+  it('prossimo: la quota del mese dopo, con il giorno del piano', async () => {
+    const s = await stato(B, {
+      household_plans: [piano('2026-10-01')],
+      household_plan_shares: [quota(1, 'A', 600), quota(2, 'B', 780)],
+      transfers: [versamento('v1', 'B', 100, '2026-12-01')],
+    });
+    expect(s.prossimo).toEqual({ riga: { mese: '2026-12-01', atteso: 780, versato: 100, mancano: 680 }, scadenza: '2026-12-05' });
+  });
+
+  it('prossimo: null senza piano', async () => {
+    const s = await stato(B, { household_plans: [], household_plan_shares: [] });
+    expect(s.prossimo).toBeNull();
+  });
+
   it('senza piano la riserva è 0', async () => {
     const s = await stato(B, { household_plans: [], household_plan_shares: [] });
     expect(s.riservaVersamento).toBe(0);

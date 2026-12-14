@@ -159,15 +159,25 @@ export function spiegaQuotaPersona(input: {
 
 // Perché il disponibile personale è più basso: il versamento di ogni mese è riservato dall'inizio del mese,
 // finché non lo registri, e a questo si aggiunge quello che devi ad altri membri.
-export function spiegaRiserva(input: { righe: RigaMese[]; debitoDaRestituire: number }): Spiegazione {
+export function spiegaRiserva(input: {
+  righe: RigaMese[];
+  debitoDaRestituire: number;
+  // La quota del mese dopo, già messa da parte perché scade prima della prossima entrata.
+  anticipo?: RigaMese | null;
+}): Spiegazione {
   const { righe, debitoDaRestituire } = input;
-  const ingredienti = righe
-    .filter((r) => r.mancano > 0)
-    .map((r) => ({ etichetta: `Versamento alla casa, ${nomeMese(r.mese)}`, valore: r.mancano }));
+  const anticipo = input.anticipo && input.anticipo.mancano > 0 ? input.anticipo : null;
+  const ingredienti = [...righe.filter((r) => r.mancano > 0), ...(anticipo ? [anticipo] : [])].map((r) => ({
+    etichetta: `Versamento alla casa, ${nomeMese(r.mese)}`,
+    valore: r.mancano,
+  }));
   if (debitoDaRestituire > 0) ingredienti.push({ etichetta: 'Da restituire', valore: debitoDaRestituire });
+  const formula = anticipo
+    ? `Il versamento di ogni mese è riservato dall'inizio del mese, finché non lo registri. Quello di ${nomeMese(anticipo.mese)} scade prima della prossima entrata: è già messo da parte.`
+    : "Il versamento di ogni mese è riservato dall'inizio del mese, finché non lo registri.";
   return {
     valore: arrotonda2(ingredienti.reduce((s, i) => s + i.valore, 0)),
-    formula: "Il versamento di ogni mese è riservato dall'inizio del mese, finché non lo registri.",
+    formula,
     ingredienti,
   };
 }

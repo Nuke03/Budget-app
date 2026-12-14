@@ -142,6 +142,15 @@ describe('spiegaRiserva', () => {
     const testo = [s.formula, ...s.ingredienti.map((i) => i.etichetta)].join(' ').toLowerCase();
     for (const p of PAROLE_VIETATE) expect(testo).not.toContain(p);
   });
+  it('con la quota del mese dopo già messa da parte: ingrediente in più e frase che lo spiega', () => {
+    const anticipo = { mese: '2027-01-01', atteso: 1030, versato: 0, mancano: 1030 };
+    const s = spiegaRiserva({ righe: [], debitoDaRestituire: 0, anticipo });
+    expect(s.valore).toBe(1030);
+    expect(s.ingredienti.map((i) => i.etichetta)).toEqual(['Versamento alla casa, gennaio']);
+    expect(s.formula).toContain('Quello di gennaio scade prima della prossima entrata: è già messo da parte.');
+    const testo = [s.formula, ...s.ingredienti.map((i) => i.etichetta)].join(' ').toLowerCase();
+    for (const p of PAROLE_VIETATE) expect(testo).not.toContain(p);
+  });
 });
 
 describe('spiegaDaParte', () => {

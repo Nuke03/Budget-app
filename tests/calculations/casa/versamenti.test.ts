@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { righeVersamento, riservaDaRighe } from '@/lib/calculations/casa/versamenti';
+import { prossimoVersamento, righeVersamento, riservaDaRighe } from '@/lib/calculations/casa/versamenti';
 import type { PlanBundle } from '@/lib/data/householdPlans';
 import type { PlanShare, Transfer } from '@/lib/types';
 
@@ -145,5 +145,33 @@ describe('righeVersamento: saldo_iniziale', () => {
     const s = vers({ causale: 'saldo_iniziale', userId: 'u1', beneficiarioUserId: 'u1', perContoDiUserId: 'u2', importo: 500, soloRegistrazione: true, meseCompetenza: null });
     expect(run('u2', [s])).toEqual(run('u2', []));
     expect(run('u1', [s])).toEqual(run('u1', []));
+  });
+});
+
+describe('prossimoVersamento', () => {
+  const soloU1 = [{ userId: 'u1', joinedAt: '2026-09-10T10:00:00Z' }];
+  const pianoGennaio = { ...piano('2027-01-01', [quota(1, 'u1', 1030)]), plan: { ...piano('2027-01-01', []).plan, giornoVersamento: 1 } };
+
+  it('a dicembre la quota di gennaio non ancora versata, con la sua scadenza', () => {
+    const p = prossimoVersamento({ userId: 'u1', oggi: '2026-12-14', piani: [pianoGennaio], membri: soloU1, transfers: [] });
+    expect(p).toEqual({ riga: { mese: '2027-01-01', atteso: 1030, versato: 0, mancano: 1030 }, scadenza: '2027-01-01' });
+  });
+
+  it('un versamento già fatto per gennaio riduce quello che manca', () => {
+    const t = vers({ userId: 'u1', importo: 500, meseCompetenza: '2027-01-01', data: '2026-12-20' });
+    const p = prossimoVersamento({ userId: 'u1', oggi: '2026-12-14', piani: [pianoGennaio], membri: soloU1, transfers: [t] });
+    expect(p?.riga.mancano).toBe(530);
+  });
+
+  it('la scadenza usa il giorno del versamento del piano, al massimo la fine del mese', () => {
+    const p5 = prossimoVersamento({ userId: 'u2', oggi: OGGI, piani: [piano('2026-10-01', [quota(1, 'u1', 777), quota(2, 'u2', 603)])], membri, transfers: [] });
+    expect(p5?.scadenza).toBe('2026-12-05');
+    const p31 = { ...pianoGennaio, plan: { ...pianoGennaio.plan, validoDal: '2026-10-01', giornoVersamento: 31 } };
+    expect(prossimoVersamento({ userId: 'u1', oggi: '2027-01-20', piani: [p31], membri: soloU1, transfers: [] })?.scadenza).toBe('2027-02-28');
+  });
+
+  it('senza piano per il mese dopo, o senza quota per chi guarda: null', () => {
+    expect(prossimoVersamento({ userId: 'u1', oggi: '2026-12-14', piani: [], membri: soloU1, transfers: [] })).toBeNull();
+    expect(prossimoVersamento({ userId: 'u9', oggi: '2026-12-14', piani: [pianoGennaio], membri: soloU1, transfers: [] })).toBeNull();
   });
 });

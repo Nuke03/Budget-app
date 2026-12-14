@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { riservaPersonale } from '@/lib/calculations/casa/riservoVersamento';
+import { anticipoVersamento, riservaPersonale } from '@/lib/calculations/casa/riservoVersamento';
 import { righeVersamento } from '@/lib/calculations/casa/versamenti';
 import { debitiMembri } from '@/lib/calculations/casa/debitiMembri';
 import { computeDisponibileLibero } from '@/lib/calculations/disponibile';
@@ -111,5 +111,23 @@ describe('riservaPersonale', () => {
   it('il debito conta solo per il debitore, non per il creditore', () => {
     const t = [vers({ importo: 603, perContoDiUserId: 'anna' })];
     expect(riservaPersonale({ righe: [], userId: 'bruno', debiti: debitiMembri(t) }).riservaDebiti).toBe(0);
+  });
+});
+
+describe('anticipoVersamento', () => {
+  const prossimo = { riga: { mese: '2027-01-01', atteso: 1030, versato: 0, mancano: 1030 }, scadenza: '2027-01-01' };
+
+  it('la quota che scade prima della prossima entrata si mette da parte già ora', () => {
+    expect(anticipoVersamento(prossimo, '2027-01-10')).toBe(1030);
+  });
+
+  it('la quota che scade il giorno della prossima entrata o dopo aspetta: la paga quella entrata', () => {
+    expect(anticipoVersamento(prossimo, '2027-01-01')).toBe(0);
+    expect(anticipoVersamento({ ...prossimo, scadenza: '2027-02-01' }, '2027-01-10')).toBe(0);
+  });
+
+  it('niente da versare o niente quota: 0', () => {
+    expect(anticipoVersamento({ ...prossimo, riga: { ...prossimo.riga, versato: 1030, mancano: 0 } }, '2027-01-10')).toBe(0);
+    expect(anticipoVersamento(null, '2027-01-10')).toBe(0);
   });
 });

@@ -62,7 +62,10 @@ export function DettaglioDisponibile({
   const stato = casa?.stato ?? null;
   const nomeDi = (userId: string): string =>
     stato?.membri.find((m) => m.userId === userId)?.displayName ?? 'un altro membro';
-  const righeDaVersare = stato ? stato.righe.filter((r) => r.mancano > 0) : [];
+  // Le quote mancanti, più quella del mese dopo se la Home l'ha già messa da parte.
+  const righeDaVersare = stato
+    ? [...stato.righe.filter((r) => r.mancano > 0), ...(stato.anticipo && stato.anticipo.mancano > 0 ? [stato.anticipo] : [])]
+    : [];
   const debitiMiei = stato ? stato.debiti.filter((d) => d.debitoreId === stato.me.userId) : [];
   const debitiVersoDiMe = stato ? stato.debiti.filter((d) => d.creditoreId === stato.me.userId) : [];
   const creditoMio = stato ? (stato.crediti[stato.me.userId] ?? 0) : 0;
@@ -164,7 +167,7 @@ export function DettaglioDisponibile({
             <p className="text-xs text-ink-2">Non riesco a leggere la casa: il disponibile non tiene conto della quota.</p>
           ) : null}
           {haRiserva && stato ? (
-            <ComeSiCalcola etichetta="Come si calcola la parte di casa" spiegazione={spiegaRiserva({ righe: stato.righe, debitoDaRestituire: stato.debitoDaRestituire })} />
+            <ComeSiCalcola etichetta="Come si calcola la parte di casa" spiegazione={spiegaRiserva({ righe: stato.righe, debitoDaRestituire: stato.debitoDaRestituire, anticipo: stato.anticipo ?? null })} />
           ) : null}
           {haInfoCasa ? (
             <div className="flex flex-col gap-1 text-xs text-ink-2">

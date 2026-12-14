@@ -86,6 +86,25 @@ export function righeVersamento(input: {
   return righe;
 }
 
+// La quota del mese dopo per chi guarda, con il giorno entro cui va versata (il giorno del piano,
+// al massimo l'ultimo del mese). null se il mese dopo non ha una quota per lui.
+export function prossimoVersamento(input: {
+  userId: string;
+  oggi: string;
+  piani: PlanBundle[];
+  membri: { userId: string; joinedAt: string }[];
+  transfers: Transfer[];
+}): { riga: RigaMese; scadenza: string } | null {
+  const mese = meseSuccessivo(meseRomaISO(new Date(`${input.oggi}T12:00:00Z`)));
+  const riga = righeVersamento({ ...input, oggi: mese }).find((r) => r.mese === mese);
+  const piani = [...input.piani].sort((a, b) => a.plan.validoDal.localeCompare(b.plan.validoDal));
+  const piano = pianoInVigore(piani, mese);
+  if (!riga || !piano) return null;
+  const ultimo = new Date(Date.UTC(Number(mese.slice(0, 4)), Number(mese.slice(5, 7)), 0)).getUTCDate();
+  const giorno = Math.min(Math.max(1, piano.plan.giornoVersamento), ultimo);
+  return { riga, scadenza: `${mese.slice(0, 8)}${String(giorno).padStart(2, '0')}` };
+}
+
 export function riservaDaRighe(righe: RigaMese[]): number {
   return arrotonda(righe.reduce((s, r) => s + r.mancano, 0));
 }
