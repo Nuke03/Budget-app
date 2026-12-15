@@ -99,6 +99,7 @@ export async function loadPercorsoLeggero(
     today,
     speseFisse,
     ultimaEntrata,
+    entrataAttesaIl: percorso.utente?.entrataAttesaIl ?? null,
   });
   const goalsConAccantonato = n.goalsConSpeso.map((g) => ({ ...g, accantonato: accantonatoObiettivo(g, today) }));
   const primiPassi = statoPrimiPassi({

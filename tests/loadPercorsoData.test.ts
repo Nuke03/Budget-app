@@ -72,3 +72,16 @@ describe('loadPercorsoData: nessuna lettura in più della Home', () => {
     expect(d.primiPassi.visibile).toBe(d.primiPassiVisibili);
   });
 });
+
+describe('la data attesa dei Primi passi arriva fino alla Home', () => {
+  it('"fino al" è il giorno atteso, non un mese dopo l ultima entrata', async () => {
+    const { db } = nuovoDb();
+    await db.client.from('percorso_utente').insert({
+      user_id: 'A', entrate_tipo: 'fisse', entrata_attesa: 1170, entrata_attesa_il: '2026-12-29', reddito_base: null,
+      settimana_dal: null, settimana_fatta_il: null, spese_certe_nessuna: false, obiettivo_piu_avanti: false,
+      nascosti: false, ultima_proposta_il: null,
+    });
+    const home = await loadHomeData(db.client, TODAY, 'A');
+    expect(home.dataTarget.toISOString().slice(0, 10)).toBe('2026-12-29');
+  });
+});

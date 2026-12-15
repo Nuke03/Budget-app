@@ -427,6 +427,8 @@ export function calcolaNumeriDisponibile(i: {
   // L'ultima entrata, per sapere se la quota di casa del mese dopo scade prima della prossima.
   // Assente: la quota del mese dopo non si mette da parte.
   ultimaEntrata?: Date | null;
+  // Quando l'utente aspetta la prossima entrata (Primi passi): se è futura vale più della stima.
+  entrataAttesaIl?: string | null;
 }) {
   const { contiLetti, goals, speso, conferme, rientriGrezzi, pivaLetta, stato, transazioni, today } = i;
   const speseFisse = i.speseFisse ?? null;
@@ -479,7 +481,7 @@ export function calcolaNumeriDisponibile(i: {
   // Con lo stipendio fisso la quota di casa si conta sul mese dello stipendio: niente anticipo.
   const conStipendio = !!(pivaLetta && piva && pivaLetta.settings.stipendioMensile !== null);
   const prossimaEntrata =
-    i.ultimaEntrata !== undefined && !conStipendio ? format(stimaDataTarget(i.ultimaEntrata, today), 'yyyy-MM-dd') : null;
+    i.ultimaEntrata !== undefined && !conStipendio ? format(stimaDataTarget(i.ultimaEntrata, today, i.entrataAttesaIl ?? null), 'yyyy-MM-dd') : null;
   const anticipoCasa = prossimaEntrata ? anticipoVersamento(stato?.prossimo ?? null, prossimaEntrata) : 0;
   // La quota del mese che scade con la prossima entrata la paga quell'entrata: fino ad allora non si toglie.
   const rinvioCasa =
@@ -609,6 +611,7 @@ export async function loadHomeBase(
     recenti,
   ]);
   const { rimandati, ...scelte } = scelteLette;
+  const entrataAttesaIl = percorso.utente?.entrataAttesaIl ?? null;
   const {
     piva,
     accounts,
@@ -624,7 +627,7 @@ export async function loadHomeBase(
     contiDisponibile,
       anticipoCasa,
     rinvioCasa,
-  } = calcolaNumeriDisponibile({ contiLetti, goals, speso, conferme, rientriGrezzi, pivaLetta, stato: casa?.stato ?? null, transazioni, today, speseFisse, ultimaEntrata });
+  } = calcolaNumeriDisponibile({ contiLetti, goals, speso, conferme, rientriGrezzi, pivaLetta, stato: casa?.stato ?? null, transazioni, today, speseFisse, ultimaEntrata, entrataAttesaIl });
   // La Home mostra la quota del mese dopo fra le cose di casa messe da parte: stessa cifra del disponibile.
   const casaHome: CasaPerHome | null =
     casa?.stato && (anticipoCasa > 0 || rinvioCasa)
@@ -655,7 +658,7 @@ export async function loadHomeBase(
   // Con lo stipendio fisso la home mostra il minore fra quello che c'è e quello che resta dello stipendio,
   // e il margine arriva a fine mese. Senza stipendio nulla cambia.
   const disponibileLibero = disponibileMostrato;
-  let dataTarget = stimaDataTarget(ultimaEntrata, today);
+  let dataTarget = stimaDataTarget(ultimaEntrata, today, entrataAttesaIl);
   let revisione: string | null = null;
   if (pivaLetta && piva && homeStipendio && contiDisponibile) {
     const { settings } = pivaLetta;

@@ -78,3 +78,24 @@ describe('calcolaNumeriDisponibile: la quota del mese che scade con lo stipendio
     expect(calcola(GEN3, undefined).riservati.casa).toBe(530);
   });
 });
+
+describe('calcolaNumeriDisponibile: la data attesa scritta dall utente', () => {
+  // Il 20 gennaio: stipendio di dicembre arrivato il 15, il prossimo il 29, quota di febbraio entro il 1°.
+  const GEN20 = new Date('2027-01-20T12:00:00Z');
+  const febbraio = { riga: { mese: '2027-02-01', atteso: 1030, versato: 0, mancano: 1030 }, scadenza: '2027-02-01' };
+  const calcola = (entrataAttesaIl?: string | null) =>
+    calcolaNumeriDisponibile({
+      contiLetti: [{ ...conto, saldoAttuale: 400 }], goals: [], speso: {}, conferme: {},
+      rientriGrezzi: { rientri: [], spostamenti: [] }, pivaLetta: null,
+      stato: { riservaVersamento: 0, debitoDaRestituire: 0, righe: [], prossimo: febbraio } as unknown as CasaStato,
+      transazioni: [], today: GEN20, ultimaEntrata: new Date('2026-12-15T09:00:00Z'), entrataAttesaIl,
+    });
+
+  it('la quota di febbraio la paga lo stipendio del 29: non si toglie prima', () => {
+    expect(calcola('2027-01-29').disponibileReale).toBe(400);
+  });
+
+  it('senza data attesa resta la stima dal giorno dell ultima entrata', () => {
+    expect(calcola(null).disponibileReale).toBe(-630);
+  });
+});
