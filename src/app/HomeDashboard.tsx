@@ -9,6 +9,8 @@ import { GiroBarra } from './fumetti/GiroBarra';
 import { AddTransactionSheet } from './add/AddTransactionSheet';
 import type { FissaRegistrata } from './add/AddTransactionForm';
 import { SpostaFoglio } from './sposta/SpostaFoglio';
+import { SpostaContoFoglio } from './sposta/SpostaContoFoglio';
+import type { SpostaConto } from '@/lib/calculations/spostaSulConto';
 import { RimettiARateFoglio, type DestinazioneRientro } from './rientri/RimettiARateFoglio';
 import { contoDaCuiSpostare } from './piva/PromptQuota';
 import { AndamentoCard } from './home/AndamentoCard';
@@ -72,6 +74,7 @@ export function HomeDashboard({
   riservaRientri = 0,
   riservaFisse = 0,
   fisseDaSpostare = [],
+  spostaConti = [],
   usciteOggi = [],
   fisseRegistrate = [],
   rientriConti = [],
@@ -106,6 +109,8 @@ export function HomeDashboard({
   riservaFisse?: number;
   // Le spese fisse su un conto risparmio con la rata di questo mese da spostare: da qui il foglio "Sposta" si apre compilato.
   fisseDaSpostare?: { voceId: string; nome: string; accountId: string; rata: number }[];
+  // Per ogni conto risparmio, cassetti e spese fisse da spostarci: da qui il bonifico unico (?sposta=conto-<id>).
+  spostaConti?: SpostaConto[];
   // Le spese fisse uscite da sole negli ultimi giorni.
   usciteOggi?: UscitaFissa[];
   // Le stesse, col conto della voce: il modulo di aggiunta avvisa se si sta segnando la stessa spesa.
@@ -177,8 +182,17 @@ export function HomeDashboard({
   // "Sposta tra i tuoi conti": dal menu (?sposta=1) vuoto, da "Prossimo" (?sposta=<rientro>) già compilato.
   // Si legge dall'indirizzo a ogni cambio, poi lo si ripulisce: lo stesso ingresso si può usare di nuovo.
   const [spostaAperto, setSpostaAperto] = useState<{ chiave: number; daRientro?: boolean; iniziale?: { daAccountId?: string; aAccountId?: string; importo?: number }; spesaFissaId?: string } | null>(null);
+  // Il bonifico unico verso un conto (cassetti e spese fisse insieme): da "Prossimo" o dalla notifica.
+  const [spostaContoAperto, setSpostaContoAperto] = useState<{ chiave: number; gruppo: SpostaConto } | null>(null);
   useEffect(() => {
     if (!spostaParam) return;
+    if (spostaParam.startsWith('conto-')) {
+      const gruppo = spostaConti.find((g) => g.accountId === spostaParam.slice('conto-'.length));
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- l'ingresso arriva dall'indirizzo
+      if (gruppo) setSpostaContoAperto({ chiave: Date.now(), gruppo });
+      router.replace('/');
+      return;
+    }
     const fissaId = spostaParam.startsWith('fissa-') ? spostaParam.slice('fissa-'.length) : null;
     const fissa = fissaId ? fisseDaSpostare.find((f) => f.voceId === fissaId) : undefined;
     const situazione = rientriConti.find((s) => s.rientro.id === spostaParam && s.rientro.accountId);
@@ -346,6 +360,20 @@ export function HomeDashboard({
           onClose={() => setSpostaAperto(null)}
           onFatto={() => {
             setSpostaAperto(null);
+            router.refresh();
+          }}
+        />
+      ) : null}
+
+      {spostaContoAperto ? (
+        <SpostaContoFoglio
+          key={spostaContoAperto.chiave}
+          conti={accounts}
+          gruppo={spostaContoAperto.gruppo}
+          daAccountId={contoDaCuiSpostare(null, accounts, piva?.contoTasseId ?? '')}
+          onClose={() => setSpostaContoAperto(null)}
+          onFatto={() => {
+            setSpostaContoAperto(null);
             router.refresh();
           }}
         />

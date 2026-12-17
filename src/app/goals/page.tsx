@@ -12,19 +12,24 @@ import { computeQuotaMensile, accantonatoObiettivo } from '@/lib/calculations/ac
 import { fermaRientro, getRientri } from '@/lib/data/rientri';
 import { maturatoPerCassetto, type Rientro } from '@/lib/calculations/rientri';
 import { oggiRomaISO } from '@/lib/calculations/casa/oggi';
+import { getAccounts } from '@/lib/data/accounts';
+import { getPivaSettings } from '@/lib/data/pivaSettings';
+import { leggiSpostatoCassetti } from '@/lib/data/spostamenti';
+import { conSuConto, daSpostareCassetto, sulConto } from '@/lib/calculations/cassettiSuConto';
 import { useEliminaConAnnulla } from '../AnnullaProvider';
 import { FoglioInferiore } from '../FoglioInferiore';
 import type { GoalWithQuotaMensile } from './GoalsList';
 import { ObiettiviVista } from './ObiettiviVista';
 import { CreateGoalForm, type GoalPayload } from './CreateGoalForm';
 import { leggiPrecompilato } from '@/lib/goalPrecompilato';
-import type { BudgetGoal, Category } from '@/lib/types';
+import type { Account, BudgetGoal, Category } from '@/lib/types';
 
 type GoalConSpeso = BudgetGoal & {
   specoCollegato: number;
   versatoNellaFinestra: number | null;
   confermatoMese: number;
   rientroMaturato: number;
+  suConto?: { accountId: string; spostato: number } | null;
 };
 
 export default function GoalsPage() {
@@ -40,6 +45,8 @@ export default function GoalsPage() {
   // I rientri personali, per le righe dei cassetti (Task 8).
   const [rientri, setRientri] = useState<Rientro[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  // I conti dove può stare un cassetto: personali, non archiviati, fuori dal disponibile, non il conto tasse.
+  const [contiCassetti, setContiCassetti] = useState<Account[]>([]);
   const [editingGoal, setEditingGoal] = useState<GoalWithQuotaMensile | null>(null);
   const [creando, setCreando] = useState(false);
   // Nome e cifra che arrivano dall'indirizzo (la lista d'attesa): riempiono il modulo una volta sola.
@@ -61,16 +68,30 @@ export default function GoalsPage() {
     );
     // Se i rientri non si leggono la pagina si apre con i numeri senza rientri.
     const rientriLetti = await getRientri(supabase).catch(() => [] as Rientro[]);
+    // Conti e spostamenti dei cassetti: se non si leggono, i cassetti restano come sempre (riservati a tempo).
+    const [conti, piva, spostati] = await Promise.all([
+      getAccounts(supabase).catch(() => [] as Account[]),
+      getPivaSettings(supabase).catch(() => null),
+      leggiSpostatoCassetti(supabase, openGoals, today).catch(() => null),
+    ]);
+    const contoTasse = piva?.attivo && piva.guidataDal ? piva.contoTasseId : null;
+    const fuori = conti.filter((c) => !c.archiviato && !c.contaInDisponibile && c.id !== contoTasse);
     const oggiISO = oggiRomaISO(today);
     setRientri(rientriLetti);
+    setContiCassetti(fuori);
     setGoals(
-      openGoals.map((g, i) => ({
-        ...g,
-        specoCollegato: speseCollegate[i],
-        versatoNellaFinestra: conferme[g.id]?.versato ?? null,
-        confermatoMese: conferme[g.id]?.mese ?? 0,
-        rientroMaturato: maturatoPerCassetto(rientriLetti, g.id, oggiISO),
-      }))
+      conSuConto(
+        openGoals.map((g, i) => ({
+          ...g,
+          specoCollegato: speseCollegate[i],
+          versatoNellaFinestra: conferme[g.id]?.versato ?? null,
+          confermatoMese: conferme[g.id]?.mese ?? 0,
+          rientroMaturato: maturatoPerCassetto(rientriLetti, g.id, oggiISO),
+        })),
+        spostati,
+        new Set(fuori.map((c) => c.id)),
+        today
+      )
     );
     setCategories(cats);
     setCaricato(true);
@@ -175,6 +196,13 @@ export default function GoalsPage() {
       ...g,
       quotaMensile: computeQuotaMensile(g, oggi),
       accantonato: accantonatoObiettivo(g, oggi),
+      ...(g.suConto
+        ? {
+            nomeConto: contiCassetti.find((c) => c.id === g.suConto!.accountId)?.nome,
+            sulConto: sulConto(g),
+            daSpostare: daSpostareCassetto(g, oggi),
+          }
+        : {}),
     };
   });
 
@@ -203,7 +231,12 @@ export default function GoalsPage() {
             setPrecompilato(null);
           }}
         >
-          <CreateGoalForm categories={categories} initial={precompilato} onSubmit={handleCreate} />
+          <CreateGoalForm
+            categories={categories}
+            conti={contiCassetti.map((c) => ({ id: c.id, nome: c.nome }))}
+            initial={precompilato}
+            onSubmit={handleCreate}
+          />
         </FoglioInferiore>
       )}
 
@@ -211,6 +244,7 @@ export default function GoalsPage() {
         <FoglioInferiore titolo="Modifica cassetto" onClose={() => setEditingGoal(null)}>
           <CreateGoalForm
             categories={categories}
+            conti={contiDiModifica(contiCassetti, editingGoal.accountId ?? null)}
             initial={{
               nome: editingGoal.nome,
               importoTarget: editingGoal.importoTarget,
@@ -219,6 +253,7 @@ export default function GoalsPage() {
               categoriaId: editingGoal.categoriaId,
               ricorrente: editingGoal.ricorrente,
               frequenzaMesi: editingGoal.frequenzaMesi,
+              accountId: editingGoal.accountId ?? null,
             }}
             submitLabel="Salva modifiche"
             onCancel={() => setEditingGoal(null)}
@@ -228,4 +263,12 @@ export default function GoalsPage() {
       )}
     </>
   );
+}
+
+// In modifica il conto attuale del cassetto resta fra le scelte anche se non è più fuori dal disponibile,
+// così salvare senza toccarlo non lo cambia.
+function contiDiModifica(conti: Account[], attuale: string | null): { id: string; nome: string }[] {
+  const scelte = conti.map((c) => ({ id: c.id, nome: c.nome }));
+  if (attuale && !scelte.some((c) => c.id === attuale)) scelte.push({ id: attuale, nome: 'Il conto di adesso' });
+  return scelte;
 }

@@ -5,7 +5,14 @@ import { spiegaRiserva } from '@/lib/calculations/casa/spiegazioni';
 import type { CasaPerHome } from '@/lib/loadHomeData';
 import type { Account, BudgetGoal } from '@/lib/types';
 
-type Obiettivo = BudgetGoal & { accantonato: number; versatoNellaFinestra?: number | null };
+// `riservato`: quanto il cassetto toglie dal disponibile (assente = `accantonato`). Un cassetto su un conto
+// (`suConto`) toglie solo quello ancora da spostare.
+type Obiettivo = BudgetGoal & {
+  accantonato: number;
+  riservato?: number;
+  versatoNellaFinestra?: number | null;
+  suConto?: { accountId: string; spostato: number } | null;
+};
 
 const euroInFrase = (n: number): string => formatEuro(n).replace(',00', '');
 
@@ -77,7 +84,10 @@ export function DettaglioDisponibile({
   const haInfoCasa = creditoMio > 0 || debitiVersoDiMe.length > 0 || !!stato?.avvisoArretrati;
 
   const totaleConti = conti.reduce((t, a) => t + a.saldoAttuale, 0);
-  const totaleObiettivi = goals.reduce((t, g) => t + g.accantonato, 0);
+  const tolto = (g: Obiettivo): number => g.riservato ?? g.accantonato;
+  // Un cassetto già tutto sul suo conto non toglie niente: non si mostra.
+  const obiettiviMostrati = goals.filter((g) => !g.suConto || tolto(g) > 0);
+  const totaleObiettivi = obiettiviMostrati.reduce((t, g) => t + tolto(g), 0);
   // Stesse due cifre che il disponibile sottrae: così i tre subtotali tornano con la cifra grande.
   const totaleCasa = stato ? stato.riservaVersamento + stato.debitoDaRestituire : 0;
 
@@ -95,20 +105,22 @@ export function DettaglioDisponibile({
         ))}
       </Gruppo>
 
-      {goals.length > 0 ? (
+      {obiettiviMostrati.length > 0 ? (
         <Gruppo titolo="Già messi da parte" subtotale={-totaleObiettivi}>
-          {goals.map((g) => (
+          {obiettiviMostrati.map((g) => (
             <Riga
               key={g.id}
               nome={g.nome}
               nota={
-                g.modalita === 'bloccato'
-                  ? 'tutto messo da parte'
-                  : g.versatoNellaFinestra != null
-                    ? 'conta quanto hai confermato'
-                    : 'messo da parte finora'
+                g.suConto
+                  ? `da spostare sul ${accounts.find((a) => a.id === g.suConto!.accountId)?.nome ?? 'suo conto'}`
+                  : g.modalita === 'bloccato'
+                    ? 'tutto messo da parte'
+                    : g.versatoNellaFinestra != null
+                      ? 'conta quanto hai confermato'
+                      : 'messo da parte finora'
               }
-              valore={`-${formatEuro(g.accantonato)}`}
+              valore={`-${formatEuro(tolto(g))}`}
             />
           ))}
         </Gruppo>

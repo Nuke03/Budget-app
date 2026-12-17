@@ -54,7 +54,8 @@ export interface StatoPersona {
   // Le scadenze P.IVA non pagate né nascoste nei prossimi 7 giorni, dalla prima all'ultima (vuoto se la P.IVA è spenta).
   scadenze: ScadenzaVicina[];
   ultimaScadenzaAvvisata: string | null;
-  // La spesa fissa più vicina con una rata da spostare e non ancora avvisata questo mese (null se non c'è).
+  // La scheda "Sposta" più vicina non ancora avvisata questo mese (null se non c'è): una spesa fissa da sola
+  // (`voceId` è il suo id) o un bonifico unico verso un conto con cassetti e spese fisse (`voceId` è `conto-<id>`).
   // `marcatore` è il nuovo valore da scrivere: le voci già avvisate nel mese più questa.
   fissaDaSpostare: { voceId: string; testo: string; marcatore: string } | null;
 }
@@ -144,7 +145,8 @@ export function decidiNotifica(p: StatoPersona, oggi: string): Notifica | null {
       tipo: 'fissa',
       titolo: TITOLO,
       testo: f.testo,
-      url: `/?sposta=fissa-${f.voceId}`,
+      // Un bonifico unico verso un conto ha come chiave `conto-<id>`; una spesa fissa da sola il suo id.
+      url: f.voceId.startsWith('conto-') ? `/?sposta=${f.voceId}` : `/?sposta=fissa-${f.voceId}`,
       marcatoreFissa: f.marcatore,
     };
   }

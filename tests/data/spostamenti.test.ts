@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { getSpostamenti, sposta, annullaSpostamento } from '@/lib/data/spostamenti';
+import { getSpostamenti, sposta, annullaSpostamento, getSpostatoCassetti, leggiSpostatoCassetti, spostaSulConto } from '@/lib/data/spostamenti';
+import type { BudgetGoal } from '@/lib/types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function fakeRpc(result: { data: unknown; error: unknown }) {
@@ -24,7 +25,7 @@ describe('getSpostamenti', () => {
   it('mappa le colonne', async () => {
     const { client } = fakeRpc({ data: [riga], error: null });
     expect(await getSpostamenti(client)).toEqual([
-      { id: 's1', daAccountId: 'a1', aAccountId: null, importo: 50, data: '2026-11-10', createdAt: '2026-11-10T08:00:00Z', spesaFissaId: null },
+      { id: 's1', daAccountId: 'a1', aAccountId: null, importo: 50, data: '2026-11-10', createdAt: '2026-11-10T08:00:00Z', spesaFissaId: null, goalId: null },
     ]);
   });
   it('con da filtra per data', async () => {
@@ -50,7 +51,7 @@ describe('getSpostamenti', () => {
     builder.then = (res: (v: unknown) => void) => res(risposte[n - 1]);
     const client: any = { from: () => builder };
     expect(await getSpostamenti(client, '2026-11-01')).toEqual([
-      { id: 's1', daAccountId: 'a1', aAccountId: null, importo: 50, data: '2026-11-10', createdAt: '2026-11-10T08:00:00Z', spesaFissaId: null },
+      { id: 's1', daAccountId: 'a1', aAccountId: null, importo: 50, data: '2026-11-10', createdAt: '2026-11-10T08:00:00Z', spesaFissaId: null, goalId: null },
     ]);
     expect(selezioni).toHaveLength(2);
     expect(selezioni[0]).toContain('spesa_fissa_id');
@@ -96,5 +97,75 @@ describe('annullaSpostamento', () => {
   it('rilancia l errore', async () => {
     const { client } = fakeRpc({ data: null, error: new Error('no') });
     await expect(annullaSpostamento(client, 's1')).rejects.toThrow('no');
+  });
+});
+
+describe('getSpostatoCassetti', () => {
+  it('legge solo gli spostamenti dei cassetti, da quel giorno', async () => {
+    const calls: { method: string; args: unknown[] }[] = [];
+    const builder: any = {};
+    for (const m of ['select', 'gte', 'not']) builder[m] = (...args: unknown[]) => (calls.push({ method: m, args }), builder);
+    builder.then = (res: (v: unknown) => void) =>
+      res({ data: [{ goal_id: 'g1', a_account_id: 'tr', importo: '27.78', data: '2027-01-02' }], error: null });
+    const client: any = { from: vi.fn(() => builder) };
+    expect(await getSpostatoCassetti(client, '2026-12-01')).toEqual([{ goalId: 'g1', aAccountId: 'tr', importo: 27.78, data: '2027-01-02' }]);
+    expect(client.from).toHaveBeenCalledWith('spostamenti');
+    expect(calls.find((c) => c.method === 'gte')!.args).toEqual(['data', '2026-12-01']);
+    expect(calls.find((c) => c.method === 'not')!.args).toEqual(['goal_id', 'is', null]);
+  });
+});
+
+describe('leggiSpostatoCassetti', () => {
+  const goal = (id: string, accountId: string | null): BudgetGoal => ({
+    id, nome: id, importoTarget: 100, modalita: 'dilazionato', scadenza: '2027-09-14', categoriaId: null, ricorrente: false,
+    frequenzaMesi: null, stato: 'aperto', createdAt: '2026-12-12', accountId,
+  });
+  it('nessun cassetto su un conto: nessuna lettura', async () => {
+    const client: any = { from: vi.fn() };
+    expect(await leggiSpostatoCassetti(client, [goal('a', null)], OGGI)).toEqual([]);
+    expect(client.from).not.toHaveBeenCalled();
+  });
+  it('se la lettura fallisce torna null, senza lanciare', async () => {
+    const { client } = fakeRpc({ data: null, error: new Error('giù') });
+    client.from = vi.fn(() => {
+      const b: any = {};
+      b.select = () => b;
+      b.gte = () => b;
+      b.not = () => b;
+      b.then = (res: (v: unknown) => void) => res({ data: null, error: new Error('giù') });
+      return b;
+    });
+    expect(await leggiSpostatoCassetti(client, [goal('a', 'tr')], OGGI)).toBeNull();
+  });
+});
+
+describe('spostaSulConto', () => {
+  const voci = [
+    { tipo: 'fissa' as const, id: 'f1', nome: 'Assicurazione', importo: 40.18, entro: '2027-06-12' },
+    { tipo: 'cassetto' as const, id: 'g1', nome: 'Tagliando', importo: 27.78, entro: '2027-09-14' },
+  ];
+  it('chiama sposta_sul_conto con le voci', async () => {
+    const { client, rpc } = fakeRpc({ data: 2, error: null });
+    await spostaSulConto(client, { daAccountId: 'a1', aAccountId: 'tr', data: '2026-11-20', voci }, OGGI);
+    expect(rpc).toHaveBeenCalledWith('sposta_sul_conto', {
+      p_da: 'a1',
+      p_a: 'tr',
+      p_data: '2026-11-20',
+      p_voci: [
+        { tipo: 'fissa', id: 'f1', importo: 40.18 },
+        { tipo: 'cassetto', id: 'g1', importo: 27.78 },
+      ],
+    });
+  });
+  it('rifiuta senza voci, con una data futura o con lo stesso conto', async () => {
+    const { client, rpc } = fakeRpc({ data: 0, error: null });
+    await expect(spostaSulConto(client, { daAccountId: 'a1', aAccountId: 'tr', data: '2026-11-20', voci: [] }, OGGI)).rejects.toThrow();
+    await expect(spostaSulConto(client, { daAccountId: 'a1', aAccountId: 'tr', data: '2026-11-21', voci }, OGGI)).rejects.toThrow();
+    await expect(spostaSulConto(client, { daAccountId: 'tr', aAccountId: 'tr', data: '2026-11-20', voci }, OGGI)).rejects.toThrow();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('rilancia l errore del database', async () => {
+    const { client } = fakeRpc({ data: null, error: new Error('conto non valido') });
+    await expect(spostaSulConto(client, { daAccountId: 'a1', aAccountId: 'tr', data: '2026-11-20', voci }, OGGI)).rejects.toThrow('conto non valido');
   });
 });

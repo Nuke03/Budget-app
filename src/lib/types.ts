@@ -37,6 +37,8 @@ export interface BudgetGoal {
   createdAt: string;
   accantonaDa?: string | null;
   ruolo?: 'imprevisti' | null;
+  // Dove stanno i soldi del cassetto (solo personali). Null/assente = sul conto di tutti i giorni.
+  accountId?: string | null;
 }
 
 export interface Transaction {

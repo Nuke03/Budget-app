@@ -12,6 +12,8 @@ export interface GoalPayload {
   categoriaId: string | null;
   ricorrente: boolean;
   frequenzaMesi: number | null;
+  // Dove stanno i soldi del cassetto: null = sul conto di tutti i giorni. Assente se il modulo non lo chiede.
+  accountId?: string | null;
 }
 
 const FREQUENZA_PRESETS = [
@@ -28,12 +30,15 @@ const fieldClass =
 
 export function CreateGoalForm({
   categories,
+  conti,
   initial,
   submitLabel = 'Crea cassetto',
   onCancel,
   onSubmit,
 }: {
   categories: Category[];
+  // I conti dove può stare un cassetto (fuori dal disponibile). Assenti o vuoti: la domanda non c'è.
+  conti?: { id: string; nome: string }[];
   initial?: GoalPayload | null;
   submitLabel?: string;
   onCancel?: () => void;
@@ -45,6 +50,8 @@ export function CreateGoalForm({
   const [scadenza, setScadenza] = useState(initial?.scadenza ?? '');
   const [categoriaId, setCategoriaId] = useState<string | null>(initial?.categoriaId ?? null);
   const [ricorrente, setRicorrente] = useState(initial?.ricorrente ?? false);
+  const [accountId, setAccountId] = useState<string | null>(initial?.accountId ?? null);
+  const chiedeConto = !!conti && conti.length > 0;
   const [frequenzaPreset, setFrequenzaPreset] = useState<number | 'custom'>(
     initial?.frequenzaMesi && FREQUENZA_VALIDE.includes(initial.frequenzaMesi)
       ? initial.frequenzaMesi
@@ -89,6 +96,7 @@ export function CreateGoalForm({
       categoriaId,
       ricorrente,
       frequenzaMesi: ricorrente ? frequenzaMesi : null,
+      ...(chiedeConto ? { accountId } : {}),
     });
 
     setNome('');
@@ -223,6 +231,28 @@ export function CreateGoalForm({
           )}
         </div>
       )}
+
+      {chiedeConto ? (
+        <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink-2">
+          Dove li tieni
+          <select
+            aria-label="Dove li tieni"
+            value={accountId ?? ''}
+            onChange={(e) => setAccountId(e.target.value || null)}
+            className={fieldClass}
+          >
+            <option value="">Sul conto di tutti i giorni</option>
+            {conti!.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
+            ))}
+          </select>
+          {accountId ? (
+            <span className="font-normal">Ogni mese ti dico quanto spostarci: i soldi lì non contano nel disponibile.</span>
+          ) : null}
+        </label>
+      ) : null}
 
       <button
         type="submit"

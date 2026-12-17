@@ -3,7 +3,7 @@ import type { BudgetGoal, GoalModalita } from '../types';
 import { applyScope, casa as casaScope, PERSONALE, scopeHouseholdId, type Scope } from './scope';
 
 const GOAL_COLUMNS =
-  'id, nome, importo_target, modalita, scadenza, categoria_id, ricorrente, frequenza_mesi, stato, created_at, accantona_da, ruolo';
+  'id, nome, importo_target, modalita, scadenza, categoria_id, ricorrente, frequenza_mesi, stato, created_at, accantona_da, ruolo, account_id';
 
 interface GoalRow {
   id: string;
@@ -18,6 +18,7 @@ interface GoalRow {
   created_at: string;
   accantona_da: string | null;
   ruolo?: 'imprevisti' | null;
+  account_id?: string | null;
 }
 
 function mapRow(row: GoalRow): BudgetGoal {
@@ -34,6 +35,7 @@ function mapRow(row: GoalRow): BudgetGoal {
     createdAt: row.created_at,
     accantonaDa: row.accantona_da,
     ruolo: row.ruolo ?? null,
+    accountId: row.account_id ?? null,
   };
 }
 
@@ -81,6 +83,8 @@ export async function createGoal(
     frequenzaMesi: number | null;
     accantonaDa?: string | null;
     ruolo?: 'imprevisti' | null;
+    // Dove stanno i soldi del cassetto: si scrive solo se passato.
+    accountId?: string | null;
   },
   scope: Scope = PERSONALE
 ): Promise<BudgetGoal> {
@@ -98,6 +102,7 @@ export async function createGoal(
       accantona_da: input.accantonaDa ?? null,
       ruolo: input.ruolo ?? null,
       household_id: scopeHouseholdId(scope),
+      ...(input.accountId !== undefined ? { account_id: input.accountId } : {}),
     })
     .select(GOAL_COLUMNS)
     .single();
@@ -117,6 +122,8 @@ export async function updateGoal(
     categoriaId: string | null;
     ricorrente: boolean;
     frequenzaMesi: number | null;
+    // Si scrive solo se passato (null = torna sul conto di tutti i giorni).
+    accountId?: string | null;
   }
 ): Promise<BudgetGoal> {
   // household: per id
@@ -130,6 +137,7 @@ export async function updateGoal(
       categoria_id: input.categoriaId,
       ricorrente: input.ricorrente,
       frequenza_mesi: input.frequenzaMesi,
+      ...(input.accountId !== undefined ? { account_id: input.accountId } : {}),
     })
     .eq('id', id)
     .select(GOAL_COLUMNS)

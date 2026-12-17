@@ -111,4 +111,46 @@ describe('CreateGoalForm', () => {
     fireEvent.click(screen.getByText('Annulla'));
     expect(onCancel).toHaveBeenCalled();
   });
+
+  it('"Dove li tieni": con un conto risparmio si sceglie, e va nel cassetto', () => {
+    const onSubmit = vi.fn();
+    render(<CreateGoalForm categories={[]} conti={[{ id: 'tr', nome: 'Trade Republic' }]} onSubmit={onSubmit} />);
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Tagliando' } });
+    fireEvent.change(screen.getByLabelText('Importo target'), { target: { value: '250' } });
+    fireEvent.change(screen.getByLabelText('Dove li tieni'), { target: { value: 'tr' } });
+    fireEvent.click(screen.getByText('Crea cassetto'));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ nome: 'Tagliando', accountId: 'tr' });
+  });
+
+  it('"Dove li tieni": di partenza sul conto di tutti i giorni', () => {
+    const onSubmit = vi.fn();
+    render(<CreateGoalForm categories={[]} conti={[{ id: 'tr', nome: 'Trade Republic' }]} onSubmit={onSubmit} />);
+    expect(screen.getByLabelText('Dove li tieni')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Regalo' } });
+    fireEvent.change(screen.getByLabelText('Importo target'), { target: { value: '50' } });
+    fireEvent.click(screen.getByText('Crea cassetto'));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ accountId: null });
+  });
+
+  it('"Dove li tieni": in modifica parte dal conto del cassetto', () => {
+    render(
+      <CreateGoalForm
+        categories={[]}
+        conti={[{ id: 'tr', nome: 'Trade Republic' }]}
+        initial={{ nome: 'Tagliando', importoTarget: 250, modalita: 'dilazionato', scadenza: '2027-09-14', categoriaId: null, ricorrente: false, frequenzaMesi: null, accountId: 'tr' }}
+        onSubmit={vi.fn()}
+      />
+    );
+    expect(screen.getByLabelText('Dove li tieni')).toHaveValue('tr');
+  });
+
+  it('senza conti risparmio la domanda non c è e il cassetto non cambia conto', () => {
+    const onSubmit = vi.fn();
+    render(<CreateGoalForm categories={[]} onSubmit={onSubmit} />);
+    expect(screen.queryByLabelText('Dove li tieni')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Telepass' } });
+    fireEvent.change(screen.getByLabelText('Importo target'), { target: { value: '130' } });
+    fireEvent.click(screen.getByText('Crea cassetto'));
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('accountId');
+  });
 });

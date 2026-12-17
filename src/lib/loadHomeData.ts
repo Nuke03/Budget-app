@@ -9,9 +9,7 @@ import { getConfermePerObiettivi, type ConfermeObiettivo } from '@/lib/data/goal
 import { leggiRientriESpostamenti } from '@/lib/data/rientriLetti';
 import { getAddebitiRecenti, getSpeseFisse, getSpostatoFisse } from '@/lib/data/speseFisse';
 import {
-  prossimoAddebito,
   riservaSpeseFisse,
-  testoSpostaFissa,
   ultimoAddebitoPrima,
   type SpesaFissa,
 } from '@/lib/calculations/speseFisse';
@@ -38,6 +36,9 @@ import { anniScadenzeHome, casaDelMese, finestraIncassi, inizioLetturaIncassi, i
 import { stimaDataTarget } from '@/lib/calculations/stimaDataTarget';
 import { anticipoVersamento, rinvioVersamento } from '@/lib/calculations/casa/riservoVersamento';
 import { accantonatoObiettivo } from '@/lib/calculations/accantonato';
+import { leggiSpostatoCassetti } from '@/lib/data/spostamenti';
+import { conSuConto, daSpostareCassetto, riservatoObiettivo, type SpostatoCassetto } from '@/lib/calculations/cassettiSuConto';
+import { schedeSposta, spostaPerConto, type SpostaConto } from '@/lib/calculations/spostaSulConto';
 import { leggiPromemoriaUtenteCompleto } from '@/lib/data/notifiche';
 import { euroInFrase, formatEuro } from '@/lib/format';
 import { GIORNI_DOPPIONE, giorniPrima, oggiRomaData, oggiRomaISO } from '@/lib/calculations/casa/oggi';
@@ -118,27 +119,19 @@ function voceDaRivedere(voci: VoceAttesa[], oggi: string): { testo: string; href
 
 // I soldi da spostare su un conto risparmio, già scritti per il "Da fare" della home.
 // Senza il conto (eliminato o archiviato) non si propone nulla.
-// Un rientro maturato è già dovuto: passa prima di una spesa fissa, che arriva in futuro. Fra più spese fisse
-// viene prima quella con l'addebito più vicino.
+// Un rientro maturato è già dovuto: passa prima. Poi una scheda per conto (cassetti e spese fisse insieme: un
+// bonifico solo), dalla voce più vicina.
 function cosaSpostare(
   situazioni: SituazioneRientroConto[],
   accounts: Account[],
-  fisse: FissaDaSpostare[] = [],
+  gruppi: SpostaConto[] = [],
   oggi = ''
 ): { testo: string; href: string }[] {
   const rientri = situazioni.flatMap((s) => {
     const conto = s.daSpostare > 0 ? accounts.find((a) => a.id === s.rientro.accountId) : undefined;
     return conto ? [{ testo: `Sposta ${euroInFrase(s.daSpostare)} sul ${conto.nome}.`, href: `/?sposta=${s.rientro.id}` }] : [];
   });
-  const speseFisse = fisse
-    .flatMap((f) => {
-      const conto = accounts.find((a) => a.id === f.voce.accountId);
-      const prossimo = prossimoAddebito(f.voce, oggi);
-      return conto && prossimo ? [{ f, conto, prossimo }] : [];
-    })
-    .sort((x, y) => x.prossimo.localeCompare(y.prossimo))
-    .map(({ f, conto, prossimo }) => ({ testo: testoSpostaFissa(f, conto.nome, prossimo), href: `/?sposta=fissa-${f.voce.id}` }));
-  return [...rientri, ...speseFisse];
+  return [...rientri, ...schedeSposta(gruppi, oggi).map(({ testo, href }) => ({ testo, href }))];
 }
 
 export type FissaDaSpostare = { voce: SpesaFissa; rata: number; mesi: number };
@@ -171,6 +164,8 @@ export interface HomeData {
   riservaRientri: number;
   // Le spese fisse su un conto fuori dal disponibile che aspettano la rata di questo mese (già tolta dal disponibile).
   fisseDaSpostare: { voceId: string; nome: string; accountId: string; rata: number }[];
+  // Per ogni conto fuori dal disponibile, quello che cassetti e spese fisse chiedono di spostarci: un bonifico solo.
+  spostaConti: SpostaConto[];
   // Le spese fisse uscite da sola negli ultimi giorni, col loro movimento ancora in piedi.
   usciteOggi: { nome: string; importo: number; transactionId: string }[];
   // Gli stessi addebiti col conto della voce e la data: il modulo di aggiunta li confronta per avvisare di un doppione.
@@ -184,7 +179,14 @@ export interface HomeData {
   accounts: Account[];
   categories: Category[];
   // `versatoNellaFinestra` e `confermatoMese`: i versamenti confermati con "Ho messo da parte" (null/0 = nessuno).
-  goals: (BudgetGoal & { accantonato: number; versatoNellaFinestra: number | null; confermatoMese: number })[];
+  // `riservato`: quanto il cassetto toglie dal disponibile (per un cassetto su un conto, solo la parte da spostare).
+  goals: (BudgetGoal & {
+    accantonato: number;
+    riservato: number;
+    versatoNellaFinestra: number | null;
+    confermatoMese: number;
+    suConto: { accountId: string; spostato: number } | null;
+  })[];
   casa: CasaPerHome | null;
   // null: P.IVA non attiva o guida non completata.
   piva: PivaHome | null;
@@ -423,6 +425,8 @@ export function calcolaNumeriDisponibile(i: {
   ultimaEntrata?: Date | null;
   // Quando l'utente aspetta la prossima entrata (Primi passi): se è futura vale più della stima.
   entrataAttesaIl?: string | null;
+  // Gli spostamenti fatti per i cassetti. null o assente: non si leggono, i cassetti restano riservati per intero.
+  spostatoCassetti?: SpostatoCassetto[] | null;
 }) {
   const { contiLetti, goals, speso, conferme, rientriGrezzi, pivaLetta, stato, transazioni, today } = i;
   const speseFisse = i.speseFisse ?? null;
@@ -464,13 +468,25 @@ export function calcolaNumeriDisponibile(i: {
         oggi
       )
     : { riserva: 0, daSpostare: [] as FissaDaSpostare[] };
-  const goalsConSpeso = goals.map((g) => ({
-    ...g,
-    specoCollegato: speso[g.id] ?? 0,
-    versatoNellaFinestra: conferme[g.id]?.versato ?? null,
-    confermatoMese: conferme[g.id]?.mese ?? 0,
-    rientroMaturato: maturatoPerCassetto(rientri, g.id, oggi),
-  }));
+  // I cassetti su un conto personale fuori dal disponibile (non il conto tasse): tolgono solo quello da spostare.
+  const contiFuori = new Set(
+    accounts.filter((a) => !a.archiviato && !a.contaInDisponibile && a.id !== piva?.contoTasseId).map((a) => a.id)
+  );
+  const goalsConSpeso = conSuConto(
+    goals.map((g) => ({
+      ...g,
+      specoCollegato: speso[g.id] ?? 0,
+      versatoNellaFinestra: conferme[g.id]?.versato ?? null,
+      confermatoMese: conferme[g.id]?.mese ?? 0,
+      rientroMaturato: maturatoPerCassetto(rientri, g.id, oggi),
+    })),
+    i.spostatoCassetti ?? null,
+    contiFuori,
+    today
+  );
+  const cassettiDaSpostare = goalsConSpeso
+    .map((g) => ({ goal: g, daSpostare: daSpostareCassetto(g, today) }))
+    .filter((c) => c.daSpostare > 0);
 
   // Con lo stipendio fisso la quota di casa si conta sul mese dello stipendio: niente anticipo.
   const conStipendio = !!(pivaLetta && piva && pivaLetta.settings.stipendioMensile !== null);
@@ -526,6 +542,7 @@ export function calcolaNumeriDisponibile(i: {
     rientriConti,
     riservaRientri,
     fisseDaSpostare: fisse.daSpostare,
+    cassettiDaSpostare,
     goalsConSpeso,
     riservati,
     anticipoCasa,
@@ -557,6 +574,8 @@ export async function loadHomeBase(
   // Anche le spese fisse non devono rompere la home: se non si leggono, riserva 0 e nessuna riga.
   const speseFisseLette = leggiSpeseFisse(supabase, oggi);
   const recenti = getAddebitiRecenti(supabase, giorniPrima(oggi, GIORNI_DOPPIONE)).catch(() => []);
+  // Gli spostamenti dei cassetti che stanno su un conto: non lancia (null se non si leggono).
+  const spostatoCassetti = obiettivi.then((g) => leggiSpostatoCassetti(supabase, g, today)).catch(() => null);
   const [contiLetti, categories, goals, speso, conferme, ultimaEntrata, casa, transazioni, scelteLette, ultimaMia, pivaLetta, percorso, listaAttesa, pivaImpostazioni, rientriGrezzi, agevolazione, speseFisse, addebitiRecenti] = await Promise.all([
     getAccounts(supabase),
     categorieConPartenza(supabase),
@@ -604,6 +623,7 @@ export async function loadHomeBase(
     speseFisseLette,
     recenti,
   ]);
+  const spostatiCassetti = await spostatoCassetti;
   const { rimandati, ...scelte } = scelteLette;
   const entrataAttesaIl = percorso.utente?.entrataAttesaIl ?? null;
   const {
@@ -613,6 +633,7 @@ export async function loadHomeBase(
     rientriConti,
     riservaRientri,
     fisseDaSpostare,
+    cassettiDaSpostare,
     goalsConSpeso,
     riservati,
     disponibileReale,
@@ -621,7 +642,7 @@ export async function loadHomeBase(
     contiDisponibile,
       anticipoCasa,
     rinvioCasa,
-  } = calcolaNumeriDisponibile({ contiLetti, goals, speso, conferme, rientriGrezzi, pivaLetta, stato: casa?.stato ?? null, transazioni, today, speseFisse, ultimaEntrata, entrataAttesaIl });
+  } = calcolaNumeriDisponibile({ contiLetti, goals, speso, conferme, rientriGrezzi, pivaLetta, stato: casa?.stato ?? null, transazioni, today, speseFisse, ultimaEntrata, entrataAttesaIl, spostatoCassetti: spostatiCassetti });
   // La Home mostra la quota del mese dopo fra le cose di casa messe da parte: stessa cifra del disponibile.
   const casaHome: CasaPerHome | null =
     casa?.stato && (anticipoCasa > 0 || rinvioCasa)
@@ -685,7 +706,10 @@ export async function loadHomeBase(
   const goalsWithAccantonato = goalsConSpeso.map((g) => ({
     ...g,
     accantonato: accantonatoObiettivo(g, today),
+    riservato: riservatoObiettivo(g, today),
   }));
+  // Un bonifico per conto: i cassetti e le spese fisse che stanno lì.
+  const spostaConti = spostaPerConto(cassettiDaSpostare, fisseDaSpostare, accounts.filter((a) => !a.archiviato), oggi);
 
   const andamento = calcolaAndamento(transazioni, oggi);
   const spesoStime = transazioni
@@ -722,7 +746,7 @@ export async function loadHomeBase(
       : [],
     agevolazione: agevolazione && !((rimandati[agevolazione.id] ?? '') > oggi) ? agevolazione : null,
     attesa: voceDaRivedere(listaAttesa, oggi),
-    sposta: cosaSpostare(rientriConti, accounts, fisseDaSpostare, oggi),
+    sposta: cosaSpostare(rientriConti, accounts, spostaConti, oggi),
     versamento: promemoriaVersamento(goalsConSpeso, today),
   };
   const prossimo = prossimaCosa(datiProssimo);
@@ -758,6 +782,7 @@ export async function loadHomeBase(
     disponibileReale,
     riservati,
     riservaRientri,
+    spostaConti,
     fisseDaSpostare: fisseDaSpostare.flatMap((f) =>
       f.voce.accountId ? [{ voceId: f.voce.id, nome: f.voce.nome, accountId: f.voce.accountId, rata: f.rata }] : []
     ),

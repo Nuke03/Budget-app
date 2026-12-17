@@ -1,11 +1,12 @@
-import { accantonatoObiettivo } from './accantonato';
+import { riservatoObiettivo } from './cassettiSuConto';
 import type { AccountBalance, GoalForCalc } from './types';
 
-// Quanto gli obiettivi aperti hanno messo da parte finora.
+// Quanto gli obiettivi aperti tolgono dal disponibile: quello che hanno messo da parte finora, o per un
+// cassetto su un conto fuori dal disponibile solo la parte non ancora spostata.
 export function riservatoObiettivi(goals: GoalForCalc[], today: Date): number {
   return goals
     .filter((g) => g.stato === 'aperto')
-    .reduce((sum, g) => sum + accantonatoObiettivo(g, today), 0);
+    .reduce((sum, g) => sum + riservatoObiettivo(g, today), 0);
 }
 
 export function computeDisponibileLibero(

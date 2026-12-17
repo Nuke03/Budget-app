@@ -222,6 +222,10 @@ describe('decidiNotifica: spesa fissa da spostare', () => {
     const n = decidiNotifica(st({ fissaDaSpostare: fissa }), OGGI);
     expect(n).toMatchObject({ tipo: 'fissa', testo: fissa.testo, url: '/?sposta=fissa-a', marcatoreFissa: '2026-11:a' });
   });
+  it('un bonifico unico verso un conto apre il suo foglio', () => {
+    const conto = { voceId: 'conto-RIS', marcatore: '2026-11:conto-RIS', testo: 'Sposta 98,33 € sul Conto riserva per Tagliando.' };
+    expect(decidiNotifica(st({ fissaDaSpostare: conto }), OGGI)).toMatchObject({ tipo: 'fissa', url: '/?sposta=conto-RIS' });
+  });
   it('niente da spostare: nessuna', () => {
     expect(decidiNotifica(st({ fissaDaSpostare: null }), OGGI)).toBeNull();
   });

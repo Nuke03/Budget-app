@@ -8,6 +8,8 @@ import type { GoalWithQuotaMensile } from '../goals/GoalsList';
 import { HomeDashboard } from '../HomeDashboard';
 import { InPari } from '../in-pari/InPari';
 import { ApriFoglio } from './ApriFoglio';
+import { SpostaContoProva } from './SpostaContoProva';
+import type { SpostaConto } from '@/lib/calculations/spostaSulConto';
 import { pianoInVigore, pianoDelMese } from '@/lib/calculations/casa/versamenti';
 import { statoVociDaParte } from '@/lib/calculations/casa/fondi';
 import { casaHomeDati } from '@/lib/calculations/supporto/casaHome';
@@ -117,8 +119,35 @@ function obiettivi(oggi: string): GoalWithQuotaMensile[] {
   return [
     { ...base, id: 'g1', nome: 'Vacanza estiva', importoTarget: 1200, modalita: 'bloccato', scadenza: null, quotaMensile: null, accantonato: 300 },
     { ...base, id: 'g2', nome: 'Computer nuovo', importoTarget: 900, modalita: 'dilazionato', scadenza: giorniFa(oggi, -150), quotaMensile: 150, accantonato: 220 },
+    {
+      ...base,
+      id: 'g3',
+      nome: 'Tagliando',
+      importoTarget: 250,
+      modalita: 'dilazionato',
+      scadenza: giorniFa(oggi, -270),
+      quotaMensile: 27.78,
+      accantonato: 55.56,
+      accountId: 'c2',
+      nomeConto: 'Risparmi',
+      suConto: { accountId: 'c2', spostato: 27.78 },
+      sulConto: 27.78,
+      daSpostare: 27.78,
+    },
   ];
 }
+
+const gruppoProva: SpostaConto = {
+  accountId: 'c2',
+  nomeConto: 'Risparmi',
+  totale: 87.96,
+  voci: [
+    { tipo: 'fissa', id: 'f1', nome: 'Assicurazione auto', importo: 40.18, entro: '2027-06-12' },
+    { tipo: 'cassetto', id: 'g1', nome: 'Bollo auto', importo: 13.33, entro: '2027-08-31' },
+    { tipo: 'cassetto', id: 'g2', nome: 'Tagliando', importo: 27.78, entro: '2027-09-14' },
+    { tipo: 'cassetto', id: 'g3', nome: 'Revisione auto', importo: 6.67, entro: '2027-12-01' },
+  ],
+};
 
 function Banner() {
   return (
@@ -249,6 +278,15 @@ export default async function AnteprimaPage({
     );
   }
 
+  if (scelta === 'sposta-conto') {
+    return (
+      <>
+        <Banner />
+        <SpostaContoProva conti={conti} gruppo={gruppoProva} />
+      </>
+    );
+  }
+
   if (scelta === 'obiettivi') {
     return (
       <>
@@ -325,12 +363,13 @@ export default async function AnteprimaPage({
                 inPari: { dal: giorniFa(oggi, 3), al: giorniFa(oggi, 1) },
                 promemoriaCasa: [{ id: 'versamento:prova', testo: 'Il tuo versamento di 390 € è da fare entro il 1 del mese.', href: '/casa' }],
                 agevolazione: { id: 'agevolazione-prova', testo: "L'ISEE è scaduto il 31 dicembre: rifai la DSU.", href: '/agevolazioni' },
-                sposta: [{ testo: 'Tra 6 mesi arriva Assicurazione auto (241,10 €): sposta 40,18 € sul Risparmi.', href: '/?sposta=1' }],
+                sposta: [{ testo: 'Sposta 87,96 € sul Risparmi per Assicurazione auto, Bollo auto, Tagliando e Revisione auto.', href: '/anteprima?sposta=conto-c2' }],
               }
         }
         notificheAttive={null}
         chiavePubblica={null}
         oggi={oggi}
+        spostaConti={vuota ? [] : [gruppoProva]}
       />
       {scelta === 'foglio' ? <ApriFoglio /> : null}
       {scelta === 'annulla' ? <AvvisoProva testo="Spesa eliminata." /> : null}

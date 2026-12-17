@@ -381,6 +381,18 @@ Spec: `docs/superpowers/specs/2026-12-11-spese-fisse-design.md`. Pagina: Altro �
 
 Stato: build completato, test automatici e tsc verdi (eccetto il test piva già noto). Non ancora provato nel browser né sul telefono.
 
+### Cassetti su un conto (18 dicembre 2026)
+
+Migrazione 0018 (`budget_goals.account_id`, `spostamenti.goal_id`, RPC `sposta_sul_conto`) lanciata il 18 dicembre 2026 dopo la prova `supabase/tests/cassetti_su_conto_0018.sql` (passata, con rollback). Tagliando, Bollo auto e Revisione auto messi sul Trade Republic.
+- Un cassetto personale può stare su un conto fuori dal disponibile ("Dove li tieni" nel modulo del cassetto).
+- Un cassetto così toglie dal disponibile solo quello ancora da spostare: quota maturata meno quanto già spostato (al netto delle spese collegate). "Ho messo da parte" non c'è più per questi cassetti.
+- La Home mostra una scheda per conto, con cassetti e spese fisse insieme: "Sposta X € sul <conto> per A, B e C." (`/?sposta=conto-<id>`). Il foglio registra un bonifico solo e lo divide fra le voci, dalla più vicina. Una spesa fissa da sola su un conto tiene il testo di prima.
+- Se un mese salta, la scheda resta e il mese dopo chiede anche l'arretrato.
+- Notifica del telefono: la stessa scheda, una volta al mese per conto.
+- Se gli spostamenti non si leggono, i cassetti restano riservati per intero e la scheda non compare.
+
+Da controllare: Bollo auto (160 € entro il 31 agosto 2027, quote da dicembre) arriva a circa 107 € con la regola attuale delle quote mensili.
+
 ## Come lavorare per risparmiare token
 
 - Una chat per blocco. Questa chat è già stata compattata una volta.

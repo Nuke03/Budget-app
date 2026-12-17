@@ -18,6 +18,8 @@ import {
 import { leggiRientriESpostamenti } from '@/lib/data/rientriLetti';
 import { contiDestinazioneRientri, maturatoPerCassetto, rientriEffettivi, type Rientro, type Spostamento } from '@/lib/calculations/rientri';
 import { computeDisponibileLibero } from '@/lib/calculations/disponibile';
+import { conSuConto, type SpostatoCassetto } from '@/lib/calculations/cassettiSuConto';
+import { leggiSpostatoCassetti } from '@/lib/data/spostamenti';
 import { riservaSpeseFisse } from '@/lib/calculations/speseFisse';
 import { leggiSpeseFisse, type SpeseFisseLette } from '@/lib/loadHomeData';
 import { homeConStipendio, propostaStipendio, speseDelMese } from '@/lib/calculations/stipendio';
@@ -89,6 +91,8 @@ export interface DatiStipendio {
   spostamenti: Spostamento[] | null;
   // Le spese fisse con quanto è già spostato (null o assente: non si leggono, riserva 0 come nella Home).
   speseFisse?: SpeseFisseLette | null;
+  // Gli spostamenti dei cassetti che stanno su un conto (null o assente: non si leggono, riservati per intero).
+  spostatoCassetti?: SpostatoCassetto[] | null;
 }
 
 // Tutto quello che la pagina legge. Si passa già pronto solo per l'anteprima, senza rete.
@@ -214,7 +218,8 @@ export function PivaHub({
           // Non lancia mai: se non si leggono, niente riserva (come nella Home).
           leggiSpeseFisse(supabase, oggiISO),
         ]);
-        return { spese, casa, goals, rientri, spostamenti, speseFisse };
+        const spostatoCassetti = await leggiSpostatoCassetti(supabase, goals, adesso);
+        return { spese, casa, goals, rientri, spostamenti, speseFisse, spostatoCassetti };
       } catch {
         return null;
       }
@@ -331,10 +336,16 @@ export function PivaHub({
         contiDestinazioneRientri(conti, contoTasseId),
         oggiISO
       );
-      const goalsConRientri = datiStipendio.goals.map((g) => ({
-        ...g,
-        rientroMaturato: maturatoPerCassetto(effettivi.rientri, g.id, oggiISO),
-      }));
+      // Come nella Home: un cassetto su un conto fuori dal disponibile toglie solo quello da spostare.
+      const goalsConRientri = conSuConto(
+        datiStipendio.goals.map((g) => ({
+          ...g,
+          rientroMaturato: maturatoPerCassetto(effettivi.rientri, g.id, oggiISO),
+        })),
+        datiStipendio.spostatoCassetti ?? null,
+        new Set(conti.filter((c) => !c.archiviato && !c.contaInDisponibile && c.id !== contoTasseId).map((c) => c.id)),
+        oggi
+      );
       // La riserva delle spese fisse è quella della Home: gli stessi conti del disponibile, i conti non archiviati come validi.
       const fisse = datiStipendio.speseFisse
         ? riservaSpeseFisse(

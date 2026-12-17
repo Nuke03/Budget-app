@@ -11,6 +11,7 @@ import {
 } from '@/lib/loadHomeData';
 import { getAccounts } from '@/lib/data/accounts';
 import { registraDovuti } from '@/lib/data/speseFisse';
+import { leggiSpostatoCassetti } from '@/lib/data/spostamenti';
 import { getOpenGoals } from '@/lib/data/goals';
 import { getLastIncomeDate, getTransactions } from '@/lib/data/transactions';
 import { getSpecoCollegatoPerObiettivi } from '@/lib/data/goalSpending';
@@ -20,6 +21,7 @@ import { PERSONALE } from '@/lib/data/scope';
 import { getPivaSettings } from '@/lib/data/pivaSettings';
 import { leggiPercorso } from '@/lib/data/percorso';
 import { accantonatoObiettivo } from '@/lib/calculations/accantonato';
+import { riservatoObiettivo } from '@/lib/calculations/cassettiSuConto';
 import { inizioMesiFa } from '@/lib/pivaHome';
 import { statoPrimiPassi } from '@/lib/calculations/percorso/passi';
 import type { StatiLezioni } from '@/lib/percorso/tipi';
@@ -71,7 +73,7 @@ export async function loadPercorsoLeggero(
   await registraDovuti(supabase, oggi).catch(() => {});
   const obiettivi = getOpenGoals(supabase);
   const pivaSettings = getPivaSettings(supabase).catch(() => null);
-  const [contiLetti, categorie, goals, speso, conferme, ultimaEntrata, casa, transazioni, pivaLetta, percorso, pivaImpostazioni, rientriGrezzi, speseFisse] =
+  const [contiLetti, categorie, goals, speso, conferme, ultimaEntrata, casa, transazioni, pivaLetta, percorso, pivaImpostazioni, rientriGrezzi, speseFisse, spostatoCassetti] =
     await Promise.all([
       getAccounts(supabase),
       categorieConPartenza(supabase),
@@ -86,6 +88,7 @@ export async function loadPercorsoLeggero(
       pivaSettings,
       leggiRientriESpostamenti(supabase),
       leggiSpeseFisse(supabase, oggi),
+      obiettivi.then((g) => leggiSpostatoCassetti(supabase, g, today)).catch(() => null),
     ]);
   const n = calcolaNumeriDisponibile({
     contiLetti,
@@ -98,10 +101,15 @@ export async function loadPercorsoLeggero(
     transazioni,
     today,
     speseFisse,
+    spostatoCassetti,
     ultimaEntrata,
     entrataAttesaIl: percorso.utente?.entrataAttesaIl ?? null,
   });
-  const goalsConAccantonato = n.goalsConSpeso.map((g) => ({ ...g, accantonato: accantonatoObiettivo(g, today) }));
+  const goalsConAccantonato = n.goalsConSpeso.map((g) => ({
+    ...g,
+    accantonato: accantonatoObiettivo(g, today),
+    riservato: riservatoObiettivo(g, today),
+  }));
   const primiPassi = statoPrimiPassi({
     conti: n.accounts,
     goals: goalsConAccantonato,

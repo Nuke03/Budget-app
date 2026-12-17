@@ -22,6 +22,14 @@ vi.mock('@/app/sposta/SpostaFoglio', () => ({
   },
 }));
 
+const foglioConto = vi.hoisted(() => vi.fn());
+vi.mock('@/app/sposta/SpostaContoFoglio', () => ({
+  SpostaContoFoglio: (p: unknown): ReactNode => {
+    foglioConto(p);
+    return <div>foglio-sposta-conto</div>;
+  },
+}));
+
 vi.mock('@/app/rientri/RimettiARateFoglio', () => ({
   RimettiARateFoglio: (p: { scelta?: string; destinazioni: unknown[]; notaCasa?: string }): ReactNode => {
     foglioRimetti(p);
@@ -52,7 +60,14 @@ const rientriConti = [
   },
 ] as unknown as SituazioneRientroConto[];
 
-function monta() {
+const gruppoRis = {
+  accountId: 'ris',
+  nomeConto: 'Risparmio',
+  totale: 87.96,
+  voci: [{ tipo: 'cassetto' as const, id: 'g1', nome: 'Tagliando', importo: 87.96, entro: '2027-09-14' }],
+};
+
+function monta(extra: Record<string, unknown> = {}) {
   return render(
     <HomeDashboard
       disponibileLibero={500}
@@ -67,6 +82,7 @@ function monta() {
       prossimo={null}
       rientriConti={rientriConti}
       oggi="2026-11-20"
+      {...extra}
     />,
   );
 }
@@ -75,6 +91,7 @@ beforeEach(() => {
   replace.mockClear();
   foglio.mockClear();
   foglioRimetti.mockClear();
+  foglioConto.mockClear();
   query.valore = '';
 });
 
@@ -92,6 +109,22 @@ describe('Home: foglio Sposta dall indirizzo', () => {
     monta();
     expect(screen.getByText('foglio-sposta')).toBeInTheDocument();
     expect(foglio.mock.calls[0][0].iniziale).toBeUndefined();
+    expect(replace).toHaveBeenCalledWith('/');
+  });
+
+  it('?sposta=conto-<id> apre il bonifico unico di quel conto, dal conto di tutti i giorni', () => {
+    query.valore = 'sposta=conto-ris';
+    monta({ spostaConti: [gruppoRis] });
+    expect(screen.getByText('foglio-sposta-conto')).toBeInTheDocument();
+    expect(foglioConto.mock.calls[0][0]).toMatchObject({ gruppo: gruppoRis, daAccountId: 'corr' });
+    expect(replace).toHaveBeenCalledWith('/');
+  });
+
+  it('?sposta=conto-<id> senza niente da spostare non apre niente', () => {
+    query.valore = 'sposta=conto-ris';
+    monta({ spostaConti: [] });
+    expect(screen.queryByText('foglio-sposta-conto')).not.toBeInTheDocument();
+    expect(screen.queryByText('foglio-sposta')).not.toBeInTheDocument();
     expect(replace).toHaveBeenCalledWith('/');
   });
 

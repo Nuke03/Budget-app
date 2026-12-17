@@ -122,11 +122,13 @@ export function promemoriaPiva(
 // confermato niente, la Home lo chiede (una voce sola, la prima). Chi non ha mai confermato non riceve
 // niente: la conferma è una scelta, non un compito.
 export function promemoriaVersamento(
-  goals: (BudgetGoal & { versatoNellaFinestra?: number | null; confermatoMese?: number })[],
+  goals: (BudgetGoal & { versatoNellaFinestra?: number | null; confermatoMese?: number; suConto?: { accountId: string; spostato: number } | null })[],
   oggi: Date
 ): { testo: string; href: string } | null {
   for (const g of goals) {
     if (g.stato !== 'aperto' || g.modalita !== 'dilazionato') continue;
+    // Un cassetto su un conto non si conferma: lo chiede la scheda "Sposta".
+    if (g.suConto) continue;
     if (g.versatoNellaFinestra === null || g.versatoNellaFinestra === undefined) continue;
     let quota: number | null;
     try {

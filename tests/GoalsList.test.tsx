@@ -327,4 +327,44 @@ describe('GoalsList: rientri', () => {
       vi.useRealTimers();
     }
   });
+
+  describe('cassetto su un conto', () => {
+    const base = {
+      id: 'tag',
+      nome: 'Tagliando',
+      importoTarget: 250,
+      modalita: 'dilazionato' as const,
+      scadenza: '2027-09-14',
+      categoriaId: null,
+      ricorrente: false,
+      frequenzaMesi: null,
+      stato: 'aperto' as const,
+      createdAt: '2026-12-12',
+      quotaMensile: 27.78,
+      accantonato: 55.56,
+      accountId: 'tr',
+      nomeConto: 'Trade Republic',
+      suConto: { accountId: 'tr', spostato: 27.78 },
+      sulConto: 27.78,
+      daSpostare: 27.78,
+    };
+
+    it('dice dove sono, quanto c è già e quanto manca, con il link per spostarli', () => {
+      const { container } = render(<GoalsList goals={[base]} categories={[]} onHoMessoDaParte={vi.fn()} />);
+      expect(screen.getByText('sul Trade Republic')).toBeInTheDocument();
+      expect(screen.getByText('Già sul Trade Republic')).toBeInTheDocument();
+      expect(screen.getByText('Da spostare adesso')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Sposta' })).toHaveAttribute('href', '/?sposta=conto-tr');
+      expect(screen.queryByText(/Ho messo da parte/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Da mettere da parte questo mese/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Ancora riservato')).not.toBeInTheDocument();
+      assertNessunaParolaVietata(container);
+    });
+
+    it('niente da spostare: lo dice, senza link', () => {
+      render(<GoalsList goals={[{ ...base, daSpostare: 0 }]} categories={[]} />);
+      expect(screen.getByText('Questo mese è a posto')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Sposta' })).not.toBeInTheDocument();
+    });
+  });
 });

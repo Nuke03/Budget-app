@@ -153,8 +153,10 @@ export function computeAccantonatoConVersamenti(
 
 // Il riservato di un obiettivo, letto dai suoi campi (speso collegato e versato nella finestra): è il
 // numero che Home, card degli obiettivi, "Come si calcola?" e percorso devono mostrare.
+// Un cassetto su un conto (suConto) non usa le conferme di "Ho messo da parte": contano gli spostamenti.
 export function accantonatoObiettivo(goal: GoalForCalc, today: Date): number {
-  return computeAccantonatoConVersamenti(goal, today, goal.specoCollegato ?? 0, goal.versatoNellaFinestra ?? null, goal.rientroMaturato ?? 0);
+  const versato = goal.suConto ? null : (goal.versatoNellaFinestra ?? null);
+  return computeAccantonatoConVersamenti(goal, today, goal.specoCollegato ?? 0, versato, goal.rientroMaturato ?? 0);
 }
 
 // Quanto spostare in un mese/ricorrenza "tipica" verso un fondo separato

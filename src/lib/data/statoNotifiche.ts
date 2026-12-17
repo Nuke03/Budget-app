@@ -10,12 +10,13 @@ import { meseDaControllare } from '@/lib/calculations/casa/checkin';
 import { pianoDelMese } from '@/lib/calculations/casa/versamenti';
 import { chiGestisce } from '@/lib/calculations/supporto/gestore';
 import { mappaSpesaFissa, COLONNE_SPESA_FISSA, type SpesaFissaRow } from './speseFisse';
-import {
-  prossimoAddebito,
-  riservaSpeseFisse,
-  ultimoAddebitoPrima,
-  testoSpostaFissa,
-} from '@/lib/calculations/speseFisse';
+import { riservaSpeseFisse, ultimoAddebitoPrima } from '@/lib/calculations/speseFisse';
+import { conSuConto, daSpostareCassetto, type SpostatoCassetto } from '@/lib/calculations/cassettiSuConto';
+import { schedeSposta, spostaPerConto } from '@/lib/calculations/spostaSulConto';
+import { finestraSpeseGoal } from '@/lib/calculations/accantonato';
+import { getSpecoCollegatoPerObiettivi } from './goalSpending';
+import { PERSONALE } from './scope';
+import type { BudgetGoal, GoalModalita } from '@/lib/types';
 import { marcatoreFisse, vociAvvisateNelMese, type StatoPersona } from '@/lib/calculations/supporto/notifiche';
 import type { Household, HouseholdMember } from '@/lib/types';
 
@@ -137,9 +138,91 @@ async function ultimaCreazioneDi(admin: SupabaseClient, userId: string): Promise
   return ((data ?? [])[0] as { created_at: string } | undefined)?.created_at ?? null;
 }
 
-// La spesa fissa più vicina con una rata da spostare, per ogni persona che ne ha una. Stesse regole della
-// Home: conti personali non archiviati, quelli del disponibile (il conto tasse della P.IVA guidata no).
-// Una persona che non si legge, o tabelle non ancora create (migrazione 0017), non ha nessun avviso.
+interface RigaCassetto {
+  id: string;
+  user_id: string;
+  nome: string;
+  importo_target: number | string;
+  modalita: GoalModalita;
+  scadenza: string | null;
+  ricorrente: boolean;
+  frequenza_mesi: number | null;
+  created_at: string;
+  accantona_da: string | null;
+  account_id: string;
+}
+
+// I cassetti aperti su un conto, per persona. Se non si leggono (o la colonna non c'è ancora, migrazione 0018):
+// nessuno, e restano le sole spese fisse.
+async function cassettiSuUnConto(
+  admin: SupabaseClient,
+  utenti: string[],
+  oggiData: Date,
+): Promise<{ goals: (BudgetGoal & { userId: string; specoCollegato: number })[]; spostati: (SpostatoCassetto & { userId: string })[] }> {
+  try {
+    const righe = await aBlocchi(utenti, async (blocco) => {
+      const { data, error } = await admin
+        .from('budget_goals')
+        .select('id, user_id, nome, importo_target, modalita, scadenza, ricorrente, frequenza_mesi, created_at, accantona_da, account_id')
+        .in('user_id', blocco)
+        .is('household_id', null)
+        .eq('stato', 'aperto')
+        .not('account_id', 'is', null);
+      if (error) throw error;
+      return (data ?? []) as RigaCassetto[];
+    });
+    if (righe.length === 0) return { goals: [], spostati: [] };
+    const goals: (BudgetGoal & { userId: string })[] = righe.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      nome: r.nome,
+      importoTarget: Number(r.importo_target),
+      modalita: r.modalita,
+      scadenza: r.scadenza,
+      categoriaId: null,
+      ricorrente: r.ricorrente,
+      frequenzaMesi: r.frequenza_mesi,
+      stato: 'aperto',
+      createdAt: r.created_at,
+      accantonaDa: r.accantona_da,
+      accountId: r.account_id,
+    }));
+    const validi = goals.filter((g) => {
+      try {
+        finestraSpeseGoal(g, oggiData);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (validi.length === 0) return { goals: [], spostati: [] };
+    const dal = validi.map((g) => finestraSpeseGoal(g, oggiData).da).reduce((min, d) => (d < min ? d : min));
+    const [speso, spostati] = await Promise.all([
+      getSpecoCollegatoPerObiettivi(admin, validi, oggiData, PERSONALE),
+      aBlocchi(utenti, async (blocco) => {
+        const { data, error } = await admin
+          .from('spostamenti')
+          .select('user_id, goal_id, a_account_id, importo, data')
+          .in('user_id', blocco)
+          .not('goal_id', 'is', null)
+          .gte('data', dal);
+        if (error) throw error;
+        return ((data ?? []) as { user_id: string; goal_id: string; a_account_id: string | null; importo: number | string; data: string }[]).map(
+          (s) => ({ userId: s.user_id, goalId: s.goal_id, aAccountId: s.a_account_id, importo: Number(s.importo), data: s.data }),
+        );
+      }),
+    ]);
+    return { goals: validi.map((g) => ({ ...g, specoCollegato: speso[g.id] ?? 0 })), spostati };
+  } catch (e) {
+    console.error('promemoria: cassetti non letti', e instanceof Error ? e.message : e);
+    return { goals: [], spostati: [] };
+  }
+}
+
+// La scheda "Sposta" più vicina, per ogni persona che ne ha una: le stesse della Home (una spesa fissa da sola,
+// o un bonifico unico per conto con cassetti e spese fisse). Conti personali non archiviati; quelli del
+// disponibile non chiedono niente (il conto tasse della P.IVA guidata è fuori dal disponibile).
+// Una persona che non si legge, o tabelle non ancora create (migrazioni 0017 e 0018), non ha nessun avviso.
 async function fisseDaSpostarePerUtente(
   admin: SupabaseClient,
   utenti: string[],
@@ -147,6 +230,7 @@ async function fisseDaSpostarePerUtente(
 ): Promise<{ fisse: Map<string, { voceId: string; testo: string; marcatore: string }>; ultimaAvvisata: Map<string, string | null> }> {
   const out = new Map<string, { voceId: string; testo: string; marcatore: string }>();
   const ultimaAvvisata = new Map<string, string | null>();
+  const oggiData = new Date(`${oggi}T12:00:00Z`);
   try {
     // Colonna della migrazione 0017: letta a parte, così senza migrazione il resto del cron non si ferma.
     const avvisi = await aBlocchi(utenti, async (blocco) => {
@@ -168,7 +252,8 @@ async function fisseDaSpostarePerUtente(
       if (error) throw error;
       return (data ?? []) as (SpesaFissaRow & { user_id: string })[];
     });
-    const conVoci = [...new Set(righe.map((r) => r.user_id))];
+    const cassetti = await cassettiSuUnConto(admin, utenti, oggiData);
+    const conVoci = [...new Set([...righe.map((r) => r.user_id), ...cassetti.goals.map((g) => g.userId)])];
     if (conVoci.length === 0) return { fisse: out, ultimaAvvisata };
 
     const conti = await aBlocchi(conVoci, async (blocco) => {
@@ -202,52 +287,64 @@ async function fisseDaSpostarePerUtente(
         .map((t) => [t.user_id, t.conto_tasse_id] as const),
     );
     // Come la Home: contano solo gli spostamenti dall'ultimo addebito (o dalla creazione) della voce più indietro.
-    const dal = righe
-      .map((r) => {
-        const v = mappaSpesaFissa(r);
-        return ultimoAddebitoPrima(v, oggi) ?? v.creataIl;
-      })
-      .reduce((min, d) => (d < min ? d : min));
-    const spostamenti = await aBlocchi(conVoci, async (blocco) => {
-      const { data, error } = await admin
-        .from('spostamenti')
-        .select('user_id, spesa_fissa_id, importo, data')
-        .in('user_id', blocco)
-        .not('spesa_fissa_id', 'is', null)
-        .gte('data', dal)
-        .order('data', { ascending: true });
-      if (error) throw error;
-      return (data ?? []) as { user_id: string; spesa_fissa_id: string; importo: number | string; data: string }[];
-    });
+    const conFisse = [...new Set(righe.map((r) => r.user_id))];
+    const spostamenti =
+      righe.length === 0
+        ? []
+        : await aBlocchi(conFisse, async (blocco) => {
+            const dal = righe
+              .map((r) => {
+                const v = mappaSpesaFissa(r);
+                return ultimoAddebitoPrima(v, oggi) ?? v.creataIl;
+              })
+              .reduce((min, d) => (d < min ? d : min));
+            const { data, error } = await admin
+              .from('spostamenti')
+              .select('user_id, spesa_fissa_id, importo, data')
+              .in('user_id', blocco)
+              .not('spesa_fissa_id', 'is', null)
+              .gte('data', dal)
+              .order('data', { ascending: true });
+            if (error) throw error;
+            return (data ?? []) as { user_id: string; spesa_fissa_id: string; importo: number | string; data: string }[];
+          });
 
     for (const userId of conVoci) {
       try {
         const voci = righe.filter((r) => r.user_id === userId).map(mappaSpesaFissa);
         const suoiConti = conti.filter((c) => c.user_id === userId);
+        const nelDisponibile = new Set(suoiConti.filter((c) => c.conta_in_disponibile && c.id !== contoTasse.get(userId)).map((c) => c.id));
         const { daSpostare } = riservaSpeseFisse(
           voci,
-          new Set(suoiConti.filter((c) => c.conta_in_disponibile && c.id !== contoTasse.get(userId)).map((c) => c.id)),
+          nelDisponibile,
           new Set(suoiConti.map((c) => c.id)),
           spostamenti
             .filter((s) => s.user_id === userId)
             .map((s) => ({ spesaFissaId: s.spesa_fissa_id, importo: Number(s.importo), data: s.data })),
           oggi,
         );
-        const candidate = daSpostare
-          .flatMap((f) => {
-            const conto = suoiConti.find((c) => c.id === f.voce.accountId);
-            const prossimo = prossimoAddebito(f.voce, oggi);
-            return conto && prossimo ? [{ f, conto, prossimo }] : [];
-          })
-          .sort((x, y) => x.prossimo.localeCompare(y.prossimo));
-        // La colonna ricorda le voci già avvisate questo mese: si prende la prima che non c'è ancora.
+        // Il conto tasse resta fuori anche per i cassetti, come nella Home.
+        const contiFuori = new Set(suoiConti.filter((c) => !c.conta_in_disponibile && c.id !== contoTasse.get(userId)).map((c) => c.id));
+        const suoiCassetti = conSuConto(
+          cassetti.goals.filter((g) => g.userId === userId),
+          cassetti.spostati.filter((s) => s.userId === userId),
+          contiFuori,
+          oggiData,
+        );
+        const gruppi = spostaPerConto(
+          suoiCassetti.map((g) => ({ goal: g, daSpostare: daSpostareCassetto(g, oggiData) })),
+          daSpostare,
+          suoiConti,
+          oggi,
+        );
+        // La colonna ricorda le schede già avvisate questo mese: si prende la prima che non c'è ancora.
         const gia = vociAvvisateNelMese(ultimaAvvisata.get(userId) ?? null, oggi);
-        const scelta = candidate.find((c) => !gia.includes(c.f.voce.id));
+        const scelta = schedeSposta(gruppi, oggi).find((s) => !gia.includes(s.chiave));
         if (scelta) {
           out.set(userId, {
-            voceId: scelta.f.voce.id,
-            testo: testoSpostaFissa(scelta.f, scelta.conto.nome, scelta.prossimo),
-            marcatore: marcatoreFisse(oggi, [...gia, scelta.f.voce.id]),
+            voceId: scelta.chiave,
+            testo: scelta.testo,
+            marcatore: marcatoreFisse(oggi, [...gia, scelta.chiave]),
           });
         }
       } catch (e) {

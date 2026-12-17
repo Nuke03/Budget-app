@@ -29,6 +29,11 @@ export interface GoalWithQuotaMensile extends BudgetGoal {
   spiegazione?: Spiegazione;
   // Quanto è stato speso da questo cassetto (le spese collegate): se c'è, si può rimettere a rate.
   specoCollegato?: number;
+  // Il cassetto sta su un conto fuori dal disponibile: quanto c'è già, quanto spostare adesso e il nome del conto.
+  suConto?: { accountId: string; spostato: number } | null;
+  sulConto?: number;
+  daSpostare?: number;
+  nomeConto?: string;
 }
 
 export function GoalsList({
@@ -74,6 +79,9 @@ export function GoalsList({
     <ul className="flex flex-col gap-3.5">
       {goals.map((g, i) => {
         const tuttoSubito = g.modalita === 'bloccato';
+        // Un cassetto su un conto: si sposta, non si conferma.
+        const suConto = !casa && g.suConto ? g.suConto : null;
+        const nomeConto = g.nomeConto ?? 'suo conto';
         // I rientri da far vedere sotto la card: quelli in corso e i fermati non finiti.
         const rientriCassetto = rientriDaMostrare(rientri ?? [], g.id, oggi);
         const rientriInCorso = rientriCassetto.filter((r) => rientroInCorso(r, oggi));
@@ -122,6 +130,11 @@ export function GoalsList({
                   <PiggyBank size={14} aria-hidden="true" />
                   Da parte
                 </span>
+              ) : suConto ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-tint px-2.5 py-1 font-medium text-brand-dark">
+                  <PiggyBank size={14} aria-hidden="true" />
+                  {`sul ${nomeConto}`}
+                </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full bg-brand-tint px-2.5 py-1 font-medium text-brand-dark">
                   {tuttoSubito ? <Lock size={14} aria-hidden="true" /> : <Clock size={14} aria-hidden="true" />}
@@ -143,13 +156,37 @@ export function GoalsList({
               </div>
             ) : null}
             {casa && g.spiegazione ? <ComeSiCalcola spiegazione={g.spiegazione} className="mt-2" /> : null}
-            {!casa && g.quotaMensile !== null && (
+            {suConto ? (
+              <div className="mt-2 flex flex-col gap-1 text-[13px]">
+                <div className="flex items-center justify-between gap-3 text-ink-2">
+                  <span>{`Già sul ${nomeConto}`}</span>
+                  <span className="num font-medium">{formatEuro(g.sulConto ?? 0)}</span>
+                </div>
+                {(g.daSpostare ?? 0) > 0 ? (
+                  <div className="flex items-center justify-between gap-3 rounded-[var(--radius-sm)] bg-brand-tint px-3 py-1 font-medium text-brand-dark">
+                    <span>Da spostare adesso</span>
+                    <span className="flex items-center gap-3">
+                      <span className="num">{formatEuro(g.daSpostare ?? 0)}</span>
+                      <Link
+                        href={`/?sposta=conto-${suConto.accountId}`}
+                        className="inline-flex min-h-11 items-center text-[15px] font-semibold text-brand-dark underline"
+                      >
+                        Sposta
+                      </Link>
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-ink-2">Questo mese è a posto</p>
+                )}
+              </div>
+            ) : null}
+            {!casa && !suConto && g.quotaMensile !== null && (
               <div className="mt-2 flex items-center justify-between rounded-[var(--radius-sm)] bg-brand-tint px-3 py-2 text-[13px] font-medium text-brand-dark">
                 <span>Da mettere da parte questo mese</span>
                 <span className="num">{formatEuro(g.quotaMensile)}</span>
               </div>
             )}
-            {!casa && g.accantonato !== g.importoTarget && (
+            {!casa && !suConto && g.accantonato !== g.importoTarget && (
               <div className="mt-2 flex items-center justify-between gap-3 text-[13px] text-ink-2">
                 {tuttoSubito ? (
                   <span>
@@ -165,7 +202,7 @@ export function GoalsList({
                 )}
               </div>
             )}
-            {!casa && onHoMessoDaParte && g.modalita === 'dilazionato' && g.quotaMensile !== null && (
+            {!casa && !suConto && onHoMessoDaParte && g.modalita === 'dilazionato' && g.quotaMensile !== null && (
               <>
                 {(g.confermatoMese ?? 0) > 0 && (
                   <p className="num mt-2 text-[13px] text-ink-2">

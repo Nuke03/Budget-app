@@ -24,4 +24,7 @@ export interface GoalForCalc {
   versatoNellaFinestra?: number | null;
   // Quanto è già maturato dei rientri (soldi da rimettere nel cassetto, vedi rientri.ts). Assente/0 = nessun rientro.
   rientroMaturato?: number;
+  // Il cassetto sta su un conto fuori dal disponibile (es. un conto risparmio): `spostato` è quanto ci è già
+  // stato spostato per lui nella finestra attuale. Assente/null = i soldi restano sul conto di tutti i giorni.
+  suConto?: { accountId: string; spostato: number } | null;
 }

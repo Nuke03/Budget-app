@@ -35,8 +35,44 @@ describe('getOpenGoals', () => {
         createdAt: '2026-02-01T00:00:00Z',
         accantonaDa: undefined,
         ruolo: null,
+        accountId: null,
       },
     ]);
+  });
+
+  it('legge il conto del cassetto', async () => {
+    const [g] = await getOpenGoals(fakeSelectClient([{ ...row, account_id: 'tr' }]));
+    expect(g.accountId).toBe('tr');
+  });
+});
+
+describe('conto del cassetto', () => {
+  const input = {
+    nome: 'Tagliando',
+    importoTarget: 250,
+    modalita: 'dilazionato' as const,
+    scadenza: '2027-09-14',
+    categoriaId: null,
+    ricorrente: false,
+    frequenzaMesi: null,
+  };
+
+  it('createGoal scrive account_id solo se passato', async () => {
+    const con = createRecordingClient([row]);
+    await createGoal(con.client, { ...input, accountId: 'tr' });
+    expect(callsOf(con.calls[0], 'insert')[0][0]).toMatchObject({ account_id: 'tr' });
+    const senza = createRecordingClient([row]);
+    await createGoal(senza.client, input);
+    expect(callsOf(senza.calls[0], 'insert')[0][0]).not.toHaveProperty('account_id');
+  });
+
+  it('updateGoal scrive account_id solo se passato, anche null', async () => {
+    const con = createRecordingClient([row]);
+    await updateGoal(con.client, '1', { ...input, accountId: null });
+    expect(callsOf(con.calls[0], 'update')[0][0]).toMatchObject({ account_id: null });
+    const senza = createRecordingClient([row]);
+    await updateGoal(senza.client, '1', input);
+    expect(callsOf(senza.calls[0], 'update')[0][0]).not.toHaveProperty('account_id');
   });
 });
 

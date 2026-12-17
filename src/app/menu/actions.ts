@@ -32,6 +32,8 @@ export async function leggiVociMenu(): Promise<VociMenu> {
   const candidati: { id: string; nome: string; quota: number }[] = [];
   for (const g of aperti) {
     if (g.modalita !== 'dilazionato') continue;
+    // Un cassetto su un conto si sposta dalla scheda "Sposta", non si conferma da qui.
+    if (g.accountId) continue;
     try {
       const quota = computeQuotaMensile(g, oggi);
       if (quota == null || !(quota > 0)) continue;

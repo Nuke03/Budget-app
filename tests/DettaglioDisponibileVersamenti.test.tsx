@@ -40,6 +40,33 @@ describe('DettaglioDisponibile: conferme', () => {
   });
 });
 
+describe('DettaglioDisponibile: cassetti su un conto', () => {
+  const tr = { id: 'tr', nome: 'Trade Republic', saldoAttuale: 190, contaInDisponibile: false, targetSaldo: null, archiviato: false };
+  it('toglie solo quello ancora da spostare, e dice dove', () => {
+    render(
+      <DettaglioDisponibile
+        accounts={[tr]}
+        casa={null}
+        goals={[{ ...goal, accountId: 'tr', accantonato: 400, riservato: 27.78, suConto: { accountId: 'tr', spostato: 372.22 } }]}
+      />
+    );
+    const gruppo = screen.getByRole('region', { name: 'Già messi da parte' });
+    expect(within(gruppo).getByText('da spostare sul Trade Republic')).toBeInTheDocument();
+    expect(within(gruppo).getAllByText(`-${formatEuro(27.78)}`)).toHaveLength(2);
+  });
+
+  it('già tutto sul conto: la riga non c è', () => {
+    render(
+      <DettaglioDisponibile
+        accounts={[tr]}
+        casa={null}
+        goals={[{ ...goal, accountId: 'tr', accantonato: 400, riservato: 0, suConto: { accountId: 'tr', spostato: 400 } }]}
+      />
+    );
+    expect(screen.queryByRole('region', { name: 'Già messi da parte' })).not.toBeInTheDocument();
+  });
+});
+
 describe('DettaglioDisponibile: quota di casa del mese dopo', () => {
   it('la quota già messa da parte compare fra le cose di casa, con il suo mese', () => {
     const stato = {

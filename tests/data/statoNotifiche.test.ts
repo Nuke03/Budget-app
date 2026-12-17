@@ -123,6 +123,8 @@ describe('leggiStatiPersone: spese fisse da spostare', () => {
   const conti = [
     { id: 'COR', user_id: 'U1', nome: 'Conto corrente', conta_in_disponibile: true, archiviato: false, household_id: null },
     { id: 'RIS', user_id: 'U1', nome: 'Conto riserva', conta_in_disponibile: false, archiviato: false, household_id: null },
+    // Un secondo conto risparmio: due voci su conti diversi sono due notifiche (sullo stesso conto, una sola).
+    { id: 'RIS2', user_id: 'U1', nome: 'Conto auto', conta_in_disponibile: false, archiviato: false, household_id: null },
   ];
   const seed = (extra: Record<string, unknown[]> = {}) => {
     const db = casaConDue();
@@ -146,7 +148,7 @@ describe('leggiStatiPersone: spese fisse da spostare', () => {
 
   it('salta le voci già avvisate e prende la prossima', async () => {
     const db = seed();
-    db.tables.spese_fisse = [voce('a'), voce('b', { nome: 'Bollo', primo_addebito: '2026-09-10', giorno_addebito: 10, importo: 120, frequenza_mesi: 12 })];
+    db.tables.spese_fisse = [voce('a'), voce('b', { nome: 'Bollo', primo_addebito: '2026-09-10', giorno_addebito: 10, importo: 120, frequenza_mesi: 12, account_id: 'RIS2' })];
     db.tables.promemoria_utente[0].ultima_spesa_fissa_avvisata = '2026-11:a';
     const u1 = (await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!;
     expect(u1.stato.fissaDaSpostare).toMatchObject({ voceId: 'b', marcatore: '2026-11:a,b' });
@@ -155,7 +157,7 @@ describe('leggiStatiPersone: spese fisse da spostare', () => {
   it('voce sul conto del disponibile o su un conto archiviato: niente', async () => {
     const dis = seed({ spese_fisse: [voce('a', { account_id: 'COR' })] });
     expect((await leggiStatiPersone(dis.client, OGGI)).find((p) => p.stato.userId === 'U1')!.stato.fissaDaSpostare).toBeNull();
-    const arch = seed({ accounts: [conti[0], { ...conti[1], archiviato: true }] });
+    const arch = seed({ accounts: [conti[0], { ...conti[1], archiviato: true }, conti[2]] });
     expect((await leggiStatiPersone(arch.client, OGGI)).find((p) => p.stato.userId === 'U1')!.stato.fissaDaSpostare).toBeNull();
   });
 
@@ -197,6 +199,36 @@ describe('leggiStatiPersone: spese fisse da spostare', () => {
     expect(letture.some((l) => l.m === 'order' && l.a[0] === 'data')).toBe(true);
   });
 
+  const tagliando = {
+    id: 'g1', user_id: 'U1', household_id: null, nome: 'Tagliando', importo_target: 120, modalita: 'dilazionato',
+    scadenza: '2027-05-11', categoria_id: null, ricorrente: false, frequenza_mesi: null, stato: 'aperto',
+    created_at: '2026-05-11T10:00:00Z', accantona_da: null, ruolo: null, account_id: 'RIS',
+  };
+
+  it('cassetto e spesa fissa sullo stesso conto: una notifica sola col totale', async () => {
+    const u1 = (await leggiStatiPersone(seed({ budget_goals: [tagliando] }).client, OGGI)).find((p) => p.stato.userId === 'U1')!;
+    expect(u1.stato.fissaDaSpostare).toEqual({
+      voceId: 'conto-RIS',
+      marcatore: '2026-11:conto-RIS',
+      testo: 'Sposta 98,33 € sul Conto riserva per Tagliando e Assicurazione.',
+    });
+  });
+
+  it('un cassetto solo su un conto, già spostato: niente', async () => {
+    const db = seed({
+      spese_fisse: [],
+      budget_goals: [tagliando],
+      spostamenti: [{ id: 's', user_id: 'U1', goal_id: 'g1', spesa_fissa_id: null, importo: 60, data: '2026-11-01', da_account_id: 'COR', a_account_id: 'RIS' }],
+    });
+    expect((await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!.stato.fissaDaSpostare).toBeNull();
+  });
+
+  it('un cassetto solo su un conto, da spostare: la notifica c è anche senza spese fisse', async () => {
+    const db = seed({ spese_fisse: [], budget_goals: [tagliando] });
+    const u1 = (await leggiStatiPersone(db.client, OGGI)).find((p) => p.stato.userId === 'U1')!;
+    expect(u1.stato.fissaDaSpostare).toMatchObject({ voceId: 'conto-RIS', testo: 'Sposta 60 € sul Conto riserva per Tagliando.' });
+  });
+
   it('già spostato quanto serve: niente', async () => {
     const db = seed({
       spostamenti: [{ id: 's', user_id: 'U1', spesa_fissa_id: 'a', importo: 230, data: '2026-10-01', da_account_id: 'COR', a_account_id: 'RIS' }],
@@ -207,7 +239,7 @@ describe('leggiStatiPersone: spese fisse da spostare', () => {
   describe('più voci in sospeso', () => {
     const due = () => {
       const db = seed();
-      db.tables.spese_fisse = [voce('a'), voce('b', { nome: 'Bollo', primo_addebito: '2026-09-10', giorno_addebito: 10, importo: 120 })];
+      db.tables.spese_fisse = [voce('a'), voce('b', { nome: 'Bollo', primo_addebito: '2026-09-10', giorno_addebito: 10, importo: 120, account_id: 'RIS2' })];
       return db;
     };
     const scelta = async (db: ReturnType<typeof seed>, giorno: string) =>
