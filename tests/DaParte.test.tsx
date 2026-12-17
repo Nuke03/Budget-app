@@ -223,6 +223,10 @@ describe('DaParte', () => {
 });
 
 describe('DaParte: rientri', () => {
+  // La lista dei cassetti legge il giorno dall'orologio: si ferma allo stesso giorno di `oggi`.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-09T12:00:00Z') });
+  });
   it('un fondo con un rientro aperto mostra la riga e Ferma chiama fermaRientro', async () => {
     vi.mocked(fermaRientro).mockResolvedValue(undefined);
     monta({

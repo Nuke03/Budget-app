@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 const { notFound } = vi.hoisted(() => ({
@@ -12,7 +12,12 @@ import AnteprimaPage from '@/app/anteprima/page';
 import { AnnullaProvider } from '@/app/AnnullaProvider';
 
 describe('/anteprima', () => {
+  // I dati di prova sono pensati per novembre (stipendio del mese, F24 del 30): il test non segue il calendario vero.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-18T12:00:00Z') });
+  });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     notFound.mockClear();
   });
