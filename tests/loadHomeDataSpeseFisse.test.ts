@@ -127,4 +127,16 @@ describe('loadHomeData: spese fisse', () => {
     const d = await loadHomeData(db({ spese_fisse: [assicurazione], rientri: [rientro] }).client, TODAY, null);
     expect(d.prossimo).toMatchObject({ tipo: 'sposta', href: '/?sposta=r1' });
   });
+
+  it('se i soldi da spostare sono per più cose le dà tutte: i rientri, poi le spese fisse dalla più vicina', async () => {
+    const rientro = {
+      id: 'r1', user_id: 'A', household_id: null, goal_id: null, account_id: 'ris', importo: 300, mesi: 3,
+      creato_il: '2026-11-01', stato: 'aperto', fermato_il: null,
+    };
+    const bollo = voce({
+      id: 'b', nome: 'Bollo', importo: 160, frequenza_mesi: 12, primo_addebito: '2027-02-20', giorno_addebito: 20, account_id: 'ris',
+    });
+    const d = await loadHomeData(db({ spese_fisse: [assicurazione, bollo], rientri: [rientro] }).client, TODAY, null);
+    expect(d.prossimoDati.sposta?.map((s) => s.href)).toEqual(['/?sposta=r1', '/?sposta=fissa-b', '/?sposta=fissa-a']);
+  });
 });

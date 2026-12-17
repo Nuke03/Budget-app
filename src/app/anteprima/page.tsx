@@ -318,6 +318,16 @@ export default async function AnteprimaPage({
         andamento={vuota ? { ...andamento(oggi, null), spesoFinora: 0, curva: [], perCategoria: [] } : andamento(oggi, 380)}
         consiglio={vuota ? consiglioVuoto : consiglio}
         prossimo={vuota ? null : { testo: 'Rimettiti in pari: dal 9 al 11 non hai segnato spese', href: '/in-pari', tipo: 'in_pari' }}
+        prossimoDati={
+          vuota
+            ? null
+            : {
+                inPari: { dal: giorniFa(oggi, 3), al: giorniFa(oggi, 1) },
+                promemoriaCasa: [{ id: 'versamento:prova', testo: 'Il tuo versamento di 390 € è da fare entro il 1 del mese.', href: '/casa' }],
+                agevolazione: { id: 'agevolazione-prova', testo: "L'ISEE è scaduto il 31 dicembre: rifai la DSU.", href: '/agevolazioni' },
+                sposta: [{ testo: 'Tra 6 mesi arriva Assicurazione auto (241,10 €): sposta 40,18 € sul Risparmi.', href: '/?sposta=1' }],
+              }
+        }
         notificheAttive={null}
         chiavePubblica={null}
         oggi={oggi}

@@ -116,35 +116,29 @@ function voceDaRivedere(voci: VoceAttesa[], oggi: string): { testo: string; href
   return v ? { testo: `Ci ripensi? ${v.nome}, ${formatEuro(v.importo)}`, href: '/impara/attesa' } : null;
 }
 
-// Il rientro verso un conto più vecchio con qualcosa da spostare, già scritto per il "Da fare" della home.
+// I soldi da spostare su un conto risparmio, già scritti per il "Da fare" della home.
 // Senza il conto (eliminato o archiviato) non si propone nulla.
 // Un rientro maturato è già dovuto: passa prima di una spesa fissa, che arriva in futuro. Fra più spese fisse
-// vince quella con l'addebito più vicino.
-function spostaPiuVecchio(
+// viene prima quella con l'addebito più vicino.
+function cosaSpostare(
   situazioni: SituazioneRientroConto[],
   accounts: Account[],
   fisse: FissaDaSpostare[] = [],
   oggi = ''
-): { testo: string; href: string } | null {
-  const s = situazioni.find((x) => x.daSpostare > 0 && accounts.some((a) => a.id === x.rientro.accountId));
-  const conto = s && accounts.find((a) => a.id === s.rientro.accountId);
-  if (s && conto) {
-    return { testo: `Sposta ${euroInFrase(s.daSpostare)} sul ${conto.nome}.`, href: `/?sposta=${s.rientro.id}` };
-  }
-  const candidate = fisse
+): { testo: string; href: string }[] {
+  const rientri = situazioni.flatMap((s) => {
+    const conto = s.daSpostare > 0 ? accounts.find((a) => a.id === s.rientro.accountId) : undefined;
+    return conto ? [{ testo: `Sposta ${euroInFrase(s.daSpostare)} sul ${conto.nome}.`, href: `/?sposta=${s.rientro.id}` }] : [];
+  });
+  const speseFisse = fisse
     .flatMap((f) => {
-      const contoFissa = accounts.find((a) => a.id === f.voce.accountId);
+      const conto = accounts.find((a) => a.id === f.voce.accountId);
       const prossimo = prossimoAddebito(f.voce, oggi);
-      return contoFissa && prossimo ? [{ f, contoFissa, prossimo }] : [];
+      return conto && prossimo ? [{ f, conto, prossimo }] : [];
     })
-    .sort((x, y) => x.prossimo.localeCompare(y.prossimo));
-  const primo = candidate[0];
-  if (!primo) return null;
-  const { f, contoFissa, prossimo } = primo;
-  return {
-    testo: testoSpostaFissa(f, contoFissa.nome, prossimo),
-    href: `/?sposta=fissa-${f.voce.id}`,
-  };
+    .sort((x, y) => x.prossimo.localeCompare(y.prossimo))
+    .map(({ f, conto, prossimo }) => ({ testo: testoSpostaFissa(f, conto.nome, prossimo), href: `/?sposta=fissa-${f.voce.id}` }));
+  return [...rientri, ...speseFisse];
 }
 
 export type FissaDaSpostare = { voce: SpesaFissa; rata: number; mesi: number };
@@ -728,7 +722,7 @@ export async function loadHomeBase(
       : [],
     agevolazione: agevolazione && !((rimandati[agevolazione.id] ?? '') > oggi) ? agevolazione : null,
     attesa: voceDaRivedere(listaAttesa, oggi),
-    sposta: spostaPiuVecchio(rientriConti, accounts, fisseDaSpostare, oggi),
+    sposta: cosaSpostare(rientriConti, accounts, fisseDaSpostare, oggi),
     versamento: promemoriaVersamento(goalsConSpeso, today),
   };
   const prossimo = prossimaCosa(datiProssimo);

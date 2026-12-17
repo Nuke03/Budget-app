@@ -933,6 +933,17 @@ describe('HomeDashboard e il puntino della Casa', () => {
       expect(screen.getByText(/Ci ripensi?/)).toBeInTheDocument();
     });
 
+    it('mostra tutte le cose da fare, non solo la prima', () => {
+      monta({
+        ...dati([casa('versamento:2026-12-01', 'Il tuo versamento è da fare.'), casa('credito:u1', 'In attesa del rimborso: 45 €.')]),
+        sposta: [{ testo: 'Sposta 40,18 € sul Trade Republic.', href: '/?sposta=fissa-a' }],
+      });
+      expect(screen.getByRole('link', { name: 'Prossimo: Il tuo versamento è da fare.' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Poi: In attesa del rimborso: 45 €.' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Poi: Sposta 40,18 € sul Trade Republic.' })).toHaveAttribute('href', '/?sposta=fissa-a');
+      expect(screen.getAllByRole('button', { name: /^Vai alla/ })).toHaveLength(4);
+    });
+
     it('un promemoria agevolazioni già rimandato non compare', () => {
       window.localStorage.setItem('promemoria-fino:agevolazione-isee-dsu-2026', '2099-01-01');
       monta({ ...dati([]), agevolazione: { id: 'agevolazione-isee-dsu-2026', testo: 'Rifai la DSU.', href: '/agevolazioni' } });

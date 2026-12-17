@@ -17,6 +17,7 @@ import { DaSapere } from './home/DaSapere';
 import { PrimiPassiCard } from './home/PrimiPassiCard';
 import { DettaglioDisponibile } from './home/DettaglioDisponibile';
 import { RigaUsciteFisse, type UscitaFissa } from './home/RigaUsciteFisse';
+import { ProssimeCose } from './home/ProssimeCose';
 import { Registro } from './home/Registro';
 import { SchedaNotifiche } from './home/SchedaNotifiche';
 import { dividiCifra, giornoEMese } from './home/formati';
@@ -24,7 +25,7 @@ import { EVENTO_AGGIUNGI, segnaGestito, type DettaglioAggiungi } from '@/lib/eve
 import { oggiRomaISO } from '@/lib/calculations/casa/oggi';
 import { useSegnalaCasaSeCe } from './CasaSegnale';
 import { usePromemoriaRimandati } from './casa/rimandaPromemoria';
-import { prossimaCosa, type InputProssimaCosa } from '@/lib/calculations/supporto/home';
+import { coseDaFare, type InputProssimaCosa } from '@/lib/calculations/supporto/home';
 import type { PrimiPassi } from '@/lib/calculations/percorso/passi';
 import type { ArgomentoId } from '@/lib/percorso/tipi';
 import type { Andamento } from '@/lib/calculations/supporto/andamento';
@@ -123,7 +124,7 @@ export function HomeDashboard({
   const spostaParam = parametri.get('sposta');
   const rimettiParam = parametri.get('rimetti');
   // Il server toglie i "Più tardi" del database; il browser toglie anche quelli che il telefono ha solo in
-  // localStorage (stessa memoria della Casa) e ricalcola il prossimo passo.
+  // localStorage (stessa memoria della Casa) e ricalcola le cose da fare.
   const promemoriaCasa = prossimoDati?.promemoriaCasa ?? [];
   const agevolazioneId = prossimoDati?.agevolazione?.id;
   const { rimandati, rimanda: rimandaPromemoria } = usePromemoriaRimandati(
@@ -132,9 +133,11 @@ export function HomeDashboard({
   );
   const casaVisibile = promemoriaCasa.filter((p) => !(p.id && rimandati.has(p.id)));
   const agevolazioneVisibile = agevolazioneId && rimandati.has(agevolazioneId) ? null : (prossimoDati?.agevolazione ?? null);
-  const prossimo = prossimoDati
-    ? prossimaCosa({ ...prossimoDati, promemoriaCasa: casaVisibile, agevolazione: agevolazioneVisibile })
-    : prossimoServer;
+  const cose = prossimoDati
+    ? coseDaFare({ ...prossimoDati, promemoriaCasa: casaVisibile, agevolazione: agevolazioneVisibile })
+    : prossimoServer
+      ? [prossimoServer]
+      : [];
   // La barra segna la Casa se c'è un promemoria della casa non rimandato, anche se il prossimo passo è altro.
   useSegnalaCasaSeCe(prossimoDati ? casaVisibile.length > 0 : prossimoServer?.tipo === 'casa');
   const [showBreakdown, setShowBreakdown] = useState(false);
@@ -319,22 +322,7 @@ export function HomeDashboard({
           {registratoInCasa ? 'Registrato in Casa' : ''}
         </p>
 
-        {prossimo ? (
-          <div className="rounded-[var(--radius-md)] border border-rule bg-surface-muted">
-            <Link href={prossimo.href} className="block min-h-11 p-4 text-[15px]">
-              <b className="font-semibold text-brand-dark">Prossimo:</b> {prossimo.testo}
-            </Link>
-            {prossimo.tipo === 'agevolazione' && prossimo.id ? (
-              <button
-                type="button"
-                onClick={() => rimandaPromemoria(prossimo.id as string)}
-                className="mx-2 mb-1 inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brand-dark"
-              >
-                Più tardi
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        <ProssimeCose cose={cose} onPiuTardi={rimandaPromemoria} />
 
         {primiPassi?.visibile ? (
           <PrimiPassiCard primiPassi={primiPassi} />

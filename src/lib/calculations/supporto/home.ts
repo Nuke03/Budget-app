@@ -156,32 +156,36 @@ export interface InputProssimaCosa {
   agevolazione?: { id?: string; testo: string; href: string } | null;
   // La voce della lista d'attesa da rivedere: passa per ultima.
   attesa?: { testo: string; href: string } | null;
-  // Il rientro verso un conto risparmio con qualcosa da spostare (il più vecchio): passa prima del versamento.
-  sposta?: { testo: string; href: string } | null;
+  // I soldi da spostare su un conto risparmio (rientri, poi spese fisse): passano prima del versamento.
+  sposta?: { testo: string; href: string }[];
   // La conferma del versamento mensile di un obiettivo (promemoriaVersamento): passa dopo tutto il resto.
   versamento?: { testo: string; href: string } | null;
 }
 
-export function prossimaCosa(input: InputProssimaCosa): Prossimo | null {
+// Tutte le cose da fare, dalla più urgente: la Home ne fa una scheda per ognuna.
+export function coseDaFare(input: InputProssimaCosa): Prossimo[] {
+  const piva = input.promemoriaPiva ?? [];
+  const vocePiva = (p: PromemoriaPiva): Prossimo => ({ testo: p.testo, href: p.href, tipo: 'piva' });
+  const cose: Prossimo[] = [];
   if (input.inPari) {
-    return {
+    cose.push({
       testo: `Rimettiti in pari: dal ${giornoEMese(input.inPari.dal, input.inPari.al)} non hai segnato spese`,
       href: '/in-pari',
       tipo: 'in_pari',
-    };
+    });
   }
-  const piva = input.promemoriaPiva ?? [];
-  const urgente = piva.find((p) => p.urgente);
-  if (urgente) return { testo: urgente.testo, href: urgente.href, tipo: 'piva' };
-  const primo = input.promemoriaCasa[0];
-  if (primo) return { testo: primo.testo, href: primo.href ?? '/casa', tipo: 'casa' };
-  if (input.agevolazione) return { ...input.agevolazione, tipo: 'agevolazione' };
-  const resto = piva[0];
-  if (resto) return { testo: resto.testo, href: resto.href, tipo: 'piva' };
-  if (input.attesa) return { ...input.attesa, tipo: 'attesa' };
-  if (input.sposta) return { ...input.sposta, tipo: 'sposta' };
-  if (input.versamento) return { ...input.versamento, tipo: 'obiettivo' };
-  return null;
+  cose.push(...piva.filter((p) => p.urgente).map(vocePiva));
+  cose.push(...input.promemoriaCasa.map((p): Prossimo => ({ testo: p.testo, href: p.href ?? '/casa', tipo: 'casa' })));
+  if (input.agevolazione) cose.push({ ...input.agevolazione, tipo: 'agevolazione' });
+  cose.push(...piva.filter((p) => !p.urgente).map(vocePiva));
+  if (input.attesa) cose.push({ ...input.attesa, tipo: 'attesa' });
+  cose.push(...(input.sposta ?? []).map((p): Prossimo => ({ ...p, tipo: 'sposta' })));
+  if (input.versamento) cose.push({ ...input.versamento, tipo: 'obiettivo' });
+  return cose;
+}
+
+export function prossimaCosa(input: InputProssimaCosa): Prossimo | null {
+  return coseDaFare(input)[0] ?? null;
 }
 
 // I promemoria della casa di chi guarda (stessa logica che la Home mostrava già).

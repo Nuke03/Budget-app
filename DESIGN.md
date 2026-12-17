@@ -249,7 +249,7 @@ Soft and rounded. Cards, fields and primary buttons use 1rem (`--radius-md`); sm
 Full-width Passbook Blue strip, white text. Serif title left, small month label right, baseline aligned. 40px above the title so it clears the status bar in the installed app.
 
 ### Cards
-White panel, 1px hairline border, 1rem radius, 16px padding, no shadow. The "Prossimo" card swaps to Cover Tint fill with the same border and carries a single tappable line. Quiet text actions inside cards are semibold Passbook Blue Deep, 44px tall.
+White panel, 1px hairline border, 1rem radius, 16px padding, no shadow. The "Prossimo" card swaps to Cover Tint fill with the same border and carries a single tappable line. With more than one thing to do, the cards sit in a row that swipes sideways, most urgent first: each is 88% wide so the next one peeks in, the first starts with "Prossimo:" and the others with "Poi:", and dots below (Passbook Blue for the current one) show how many there are. With one thing there are no dots. Quiet text actions inside cards are semibold Passbook Blue Deep, 44px tall.
 
 ### Ledger (the Registro)
 The signature component. A card holding an 11px uppercase column header with a 2px Passbook Blue rule beneath, then rows divided by hairlines. Date is 13px soft ink, movement is 15px and truncates, amount is right-aligned with a true minus or plus sign, and the running "Nel mese" total is semibold. A footer link, "Tutti i movimenti", closes the card. Estimated rows carry a small "stima" note.

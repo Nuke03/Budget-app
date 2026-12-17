@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { righeLibretto, prossimaCosa, promemoriaPiva } from '@/lib/calculations/supporto/home';
+import { righeLibretto, prossimaCosa, coseDaFare, promemoriaPiva } from '@/lib/calculations/supporto/home';
 import type { PivaScadenza, Transaction } from '@/lib/types';
 
 function tx(id: string, data: string, tipo: 'expense' | 'income', importo: number, ora = '10'): Transaction {
@@ -134,14 +134,52 @@ describe('prossimaCosa con la lista d attesa', () => {
   });
 });
 
+describe('coseDaFare', () => {
+  it('le dà tutte, nell ordine di urgenza, ognuna una volta sola', () => {
+    const tutte = coseDaFare({
+      inPari: { dal: '2026-11-08', al: '2026-11-10' },
+      promemoriaCasa: [{ testo: 'Versa la quota', href: '/casa/versa' }, { testo: 'Rimborsa Anna' }],
+      promemoriaPiva: [
+        { testo: 'Da spostare sul conto tasse', href: '/piva', urgente: false },
+        { testo: 'F24 entro il 16', href: '/piva', urgente: true },
+      ],
+      agevolazione: { id: 'isee', testo: 'Rifai la DSU.', href: '/agevolazioni' },
+      attesa: { testo: 'Ci ripensi?', href: '/impara/attesa' },
+      sposta: [
+        { testo: 'Sposta 100 € sul Risparmio.', href: '/?sposta=r1' },
+        { testo: 'Sposta 40 € sul Trade Republic.', href: '/?sposta=fissa-a' },
+      ],
+      versamento: { testo: 'Hai messo da parte?', href: '/goals' },
+    });
+    expect(tutte.map((c) => c.testo)).toEqual([
+      'Rimettiti in pari: dal 8 novembre non hai segnato spese',
+      'F24 entro il 16',
+      'Versa la quota',
+      'Rimborsa Anna',
+      'Rifai la DSU.',
+      'Da spostare sul conto tasse',
+      'Ci ripensi?',
+      'Sposta 100 € sul Risparmio.',
+      'Sposta 40 € sul Trade Republic.',
+      'Hai messo da parte?',
+    ]);
+    expect(tutte.map((c) => c.tipo)).toEqual(['in_pari', 'piva', 'casa', 'casa', 'agevolazione', 'piva', 'attesa', 'sposta', 'sposta', 'obiettivo']);
+    expect(tutte[3].href).toBe('/casa');
+    expect(tutte[4].id).toBe('isee');
+  });
+  it('vuota se non c è niente', () => {
+    expect(coseDaFare({ inPari: null, promemoriaCasa: [] })).toEqual([]);
+  });
+});
+
 describe('prossimaCosa con Sposta', () => {
   const sposta = { testo: 'Sposta 100 € sul Risparmio.', href: '/?sposta=r1' };
   const versamento = { testo: 'Hai messo da parte?', href: '/goals' };
   it('viene subito prima del versamento e dopo la lista d attesa', () => {
-    expect(prossimaCosa({ inPari: null, promemoriaCasa: [], sposta })).toEqual({ ...sposta, tipo: 'sposta' });
-    expect(prossimaCosa({ inPari: null, promemoriaCasa: [], sposta, versamento })?.tipo).toBe('sposta');
+    expect(prossimaCosa({ inPari: null, promemoriaCasa: [], sposta: [sposta] })).toEqual({ ...sposta, tipo: 'sposta' });
+    expect(prossimaCosa({ inPari: null, promemoriaCasa: [], sposta: [sposta], versamento })?.tipo).toBe('sposta');
     const attesa = { testo: 'Ci ripensi?', href: '/impara/attesa' };
-    expect(prossimaCosa({ inPari: null, promemoriaCasa: [], sposta, attesa, versamento })?.tipo).toBe('attesa');
+    expect(prossimaCosa({ inPari: null, promemoriaCasa: [], sposta: [sposta], attesa, versamento })?.tipo).toBe('attesa');
   });
 });
 
@@ -156,7 +194,7 @@ describe('prossimaCosa con le agevolazioni', () => {
     const altri = {
       promemoriaPiva: calma,
       attesa: { testo: 'Ci ripensi?', href: '/impara/attesa' },
-      sposta: { testo: 'Sposta 1 €', href: '/?sposta=r1' },
+      sposta: [{ testo: 'Sposta 1 €', href: '/?sposta=r1' }],
       versamento: { testo: 'Hai messo da parte?', href: '/goals' },
     };
     expect(prossimaCosa({ inPari: null, promemoriaCasa: [], agevolazione, ...altri })?.tipo).toBe('agevolazione');
