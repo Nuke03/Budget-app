@@ -3,7 +3,7 @@ import type { BudgetGoal, GoalModalita } from '../types';
 import { applyScope, casa as casaScope, PERSONALE, scopeHouseholdId, type Scope } from './scope';
 
 const GOAL_COLUMNS =
-  'id, nome, importo_target, modalita, scadenza, categoria_id, ricorrente, frequenza_mesi, stato, created_at, accantona_da, ruolo, account_id';
+  'id, nome, importo_target, modalita, scadenza, categoria_id, ricorrente, frequenza_mesi, stato, created_at, accantona_da, ruolo, account_id, household_id';
 
 interface GoalRow {
   id: string;
@@ -19,6 +19,7 @@ interface GoalRow {
   accantona_da: string | null;
   ruolo?: 'imprevisti' | null;
   account_id?: string | null;
+  household_id?: string | null;
 }
 
 function mapRow(row: GoalRow): BudgetGoal {
@@ -34,6 +35,7 @@ function mapRow(row: GoalRow): BudgetGoal {
     stato: row.stato,
     createdAt: row.created_at,
     accantonaDa: row.accantona_da,
+    primoGiroPieno: row.household_id == null,
     ruolo: row.ruolo ?? null,
     accountId: row.account_id ?? null,
   };

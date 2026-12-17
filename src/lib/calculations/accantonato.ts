@@ -95,15 +95,17 @@ export function dataNellaFinestraSpese(data: string, f: FinestraSpese): boolean 
 }
 
 // Mesi di calendario del ciclo (`totale`) e mesi già maturati (`trascorsi`, senza il tetto al totale).
-// Un obiettivo creato a metà ciclo matura "da adesso": i mesi si contano da
-// accantonaDa, ma la quota mensile resta quella del ciclo intero.
+// Un obiettivo creato a metà ciclo matura "da adesso": i mesi si contano da accantonaDa.
+// Fondo di casa: la quota resta quella del ciclo intero, la prima volta il resto viene dal cuscinetto.
+// Cassetto personale (`primoGiroPieno`): il primo giro si divide sui mesi che restano fino alla scadenza,
+// così alla scadenza c'è tutto (18 dicembre 2026). Dal giro dopo, ciclo intero.
 export function computeMesiGoal(goal: GoalForCalc, today: Date): { totale: number; trascorsi: number } {
   const { windowStart, windowEnd } = computeFinestraGoal(goal, today);
-  const totale = Math.max(1, differenceInCalendarMonths(windowEnd!, windowStart));
   const inizio =
     goal.accantonaDa && parseISO(goal.accantonaDa) > windowStart
       ? parseISO(goal.accantonaDa)
       : windowStart;
+  const totale = Math.max(1, differenceInCalendarMonths(windowEnd!, goal.primoGiroPieno ? inizio : windowStart));
   return { totale, trascorsi: Math.max(differenceInCalendarMonths(today, inizio), 0) };
 }
 
@@ -172,7 +174,5 @@ export function computeQuotaMensile(goal: GoalForCalc, today: Date): number | nu
     return goal.ricorrente ? goal.importoTarget : null;
   }
 
-  const { windowStart, windowEnd } = computeFinestraGoal(goal, today);
-  const totalMonths = Math.max(1, differenceInCalendarMonths(windowEnd!, windowStart));
-  return goal.importoTarget / totalMonths;
+  return goal.importoTarget / computeMesiGoal(goal, today).totale;
 }

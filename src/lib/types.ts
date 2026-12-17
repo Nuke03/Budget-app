@@ -36,6 +36,8 @@ export interface BudgetGoal {
   stato: GoalStato;
   createdAt: string;
   accantonaDa?: string | null;
+  // Cassetto personale (non della casa): vedi GoalForCalc.primoGiroPieno.
+  primoGiroPieno?: boolean;
   ruolo?: 'imprevisti' | null;
   // Dove stanno i soldi del cassetto (solo personali). Null/assente = sul conto di tutti i giorni.
   accountId?: string | null;

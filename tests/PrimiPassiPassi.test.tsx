@@ -111,10 +111,10 @@ describe('passo spese certe', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Assicurazione auto/ }));
     // Scadenza di default fra un anno intero: il fondo ci arriva pieno.
     expect(screen.getByText('Alla prima scadenza ci saranno circa 480 €; da lì in poi la quota basta.')).toBeTruthy();
-    // Con la scadenza fra 4 mesi (marzo 2027) ne maturano 4 su 12.
+    // Con la scadenza fra 4 mesi (marzo 2027) il primo giro si divide su quei 4 mesi: alla scadenza c'è tutto.
     const mese = container.querySelector('input[type="month"]') as HTMLInputElement;
     fireEvent.change(mese, { target: { value: '2027-03' } });
-    expect(screen.getByText('Alla prima scadenza ci saranno circa 160 €; da lì in poi la quota basta.')).toBeTruthy();
+    expect(screen.getByText('Alla prima scadenza ci saranno circa 480 €; da lì in poi la quota basta.')).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: /Gomme/ }));
     expect(screen.getAllByText(/Alla prima scadenza ci saranno circa/)).toHaveLength(2);
     assertNessunaParolaVietata(container);

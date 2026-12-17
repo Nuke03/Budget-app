@@ -14,6 +14,9 @@ export interface GoalForCalc {
   // Giorno (yyyy-MM-dd) da cui l'obiettivo inizia a maturare, per chi lo crea
   // a metà ciclo. Assente/null = dall'inizio del ciclo.
   accantonaDa?: string | null;
+  // Cassetto personale: se parte a metà giro (accantonaDa), il primo giro si divide sui mesi che restano e
+  // alla scadenza c'è tutto. Assente/false (fondi di casa): quota del ciclo intero, il resto dal cuscinetto.
+  primoGiroPieno?: boolean;
   // Totale delle spese collegate a questo obiettivo nel ciclo attuale (vedi
   // computeFinestraGoal): riduce quanto resta effettivamente riservato,
   // perché quel denaro è già uscito dal conto. Assente/0 = nessuna spesa

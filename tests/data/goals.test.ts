@@ -34,6 +34,7 @@ describe('getOpenGoals', () => {
         stato: 'aperto',
         createdAt: '2026-02-01T00:00:00Z',
         accantonaDa: undefined,
+        primoGiroPieno: true,
         ruolo: null,
         accountId: null,
       },

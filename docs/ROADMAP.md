@@ -391,7 +391,7 @@ Migrazione 0018 (`budget_goals.account_id`, `spostamenti.goal_id`, RPC `sposta_s
 - Notifica del telefono: la stessa scheda, una volta al mese per conto.
 - Se gli spostamenti non si leggono, i cassetti restano riservati per intero e la scheda non compare.
 
-Da controllare: Bollo auto (160 € entro il 31 agosto 2027, quote da dicembre) arriva a circa 107 € con la regola attuale delle quote mensili.
+Quota del primo giro (18 dicembre 2026): un cassetto personale che parte a metà giro divide il primo giro sui mesi che restano, così alla scadenza c'è tutto (Bollo auto: 20 € al mese fino ad agosto, poi 13,33 €). Vale anche per i cassetti di Miriam. I fondi di casa restano con la quota del ciclo intero e il resto dal cuscinetto.
 
 ## Come lavorare per risparmiare token
 

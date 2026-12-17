@@ -398,11 +398,40 @@ describe('accantonaDa', () => {
     expect(computeAccantonatoFinora({ ...tari, accantonaDa: null }, new Date(2026, 10, 9))).toBe(200);
   });
 
-  it('con accantonaDa a metà ciclo i mesi si contano da lì', () => {
+  it('con accantonaDa a metà ciclo i mesi si contano da lì (fondo di casa: il resto dal cuscinetto)', () => {
     const g = { ...tari, accantonaDa: '2026-11-09' };
     expect(computeAccantonatoFinora(g, new Date(2026, 10, 9))).toBe(0);
     expect(computeAccantonatoFinora(g, new Date(2027, 0, 15))).toBe(50);
     expect(computeAccantonatoFinora(g, new Date(2027, 2, 31))).toBe(100);
+  });
+
+  it('cassetto personale a metà ciclo: il primo giro si divide sui mesi che restano, e alla scadenza c è tutto', () => {
+    const g = { ...tari, accantonaDa: '2026-11-09', primoGiroPieno: true };
+    expect(computeAccantonatoFinora(g, new Date(2026, 10, 9))).toBe(0);
+    expect(computeAccantonatoFinora(g, new Date(2027, 0, 15))).toBe(150);
+    expect(computeAccantonatoFinora(g, new Date(2027, 2, 31))).toBe(300);
+    // Dopo la prima scadenza, ciclo intero.
+    expect(computeAccantonatoFinora(g, new Date(2027, 3, 1))).toBe(25);
+  });
+
+  it('Bollo auto: 160 € dal 12 dicembre al 31 agosto, 20 € al mese, 160 € alla scadenza', () => {
+    const bollo: GoalForCalc = {
+      importoTarget: 160,
+      modalita: 'dilazionato',
+      stato: 'aperto',
+      scadenza: '2027-08-31',
+      createdAt: '2026-12-12',
+      ricorrente: true,
+      frequenzaMesi: 12,
+      accantonaDa: '2026-12-12',
+      primoGiroPieno: true,
+    };
+    expect(computeQuotaMensile(bollo, new Date(2026, 11, 18))).toBe(20);
+    expect(computeAccantonatoFinora(bollo, new Date(2026, 11, 18))).toBe(0);
+    expect(computeAccantonatoFinora(bollo, new Date(2027, 0, 5))).toBe(20);
+    expect(computeAccantonatoFinora(bollo, new Date(2027, 7, 31))).toBe(160);
+    // Dal giro dopo, 12 mesi interi: 13,33 € al mese.
+    expect(computeQuotaMensile(bollo, new Date(2027, 8, 15))).toBeCloseTo(13.33, 2);
   });
 
   it('dopo la prima scadenza il ciclo è completo', () => {
@@ -415,8 +444,16 @@ describe('accantonaDa', () => {
     expect(computeAccantonatoFinora(g, new Date(2026, 10, 9))).toBe(0);
   });
 
-  it('quota mensile invariata', () => {
+  it('quota mensile invariata per un fondo di casa', () => {
     expect(computeQuotaMensile({ ...tari, accantonaDa: '2026-11-09' }, new Date(2026, 10, 9))).toBe(25);
+  });
+
+  it('cassetto personale: quota del primo giro sui mesi che restano', () => {
+    expect(computeQuotaMensile({ ...tari, accantonaDa: '2026-11-09', primoGiroPieno: true }, new Date(2026, 10, 9))).toBe(75);
+  });
+
+  it('un accantonaDa prima dell inizio del giro non cambia la quota', () => {
+    expect(computeQuotaMensile({ ...tari, accantonaDa: '2025-01-01', primoGiroPieno: true }, new Date(2026, 10, 9))).toBe(25);
   });
 });
 

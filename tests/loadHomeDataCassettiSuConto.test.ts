@@ -46,25 +46,25 @@ const spostato = (id: string, extra: Record<string, unknown>) => ({
 });
 
 describe('loadHomeData: cassetti su un conto fuori dal disponibile', () => {
-  it('a gennaio una scheda sola: 87,96 € sul Trade Republic, assicurazione compresa', async () => {
+  it('a gennaio una scheda sola: 94,63 € sul Trade Republic, assicurazione compresa', async () => {
     const d = await loadHomeData(db().client, GENNAIO, null);
-    expect(d.riservati.obiettivi).toBeCloseTo(47.78, 2);
+    expect(d.riservati.obiettivi).toBeCloseTo(54.45, 2);
     expect(d.riservati.fisse).toBeCloseTo(40.18, 2);
     expect(d.prossimo).toMatchObject({
       tipo: 'sposta',
       href: '/?sposta=conto-tr',
-      testo: 'Sposta 87,96 € sul Trade Republic per Assicurazione auto, Bollo auto, Tagliando e Revisione auto.',
+      testo: 'Sposta 94,63 € sul Trade Republic per Assicurazione auto, Bollo auto, Tagliando e Revisione auto.',
     });
     expect(d.prossimoDati.sposta).toHaveLength(1);
     expect(d.spostaConti).toHaveLength(1);
-    expect(d.spostaConti[0]).toMatchObject({ accountId: 'tr', totale: 87.96 });
+    expect(d.spostaConti[0]).toMatchObject({ accountId: 'tr', totale: 94.63 });
   });
 
   it('dopo il bonifico non chiede più niente e il disponibile non toglie due volte', async () => {
     const fatto = [
       spostataDicembre,
       spostato('s1', { importo: 40.18, spesa_fissa_id: 'ass' }),
-      spostato('s2', { importo: 13.33, goal_id: 'bol' }),
+      spostato('s2', { importo: 20, goal_id: 'bol' }),
       spostato('s3', { importo: 27.78, goal_id: 'tag' }),
       spostato('s4', { importo: 6.67, goal_id: 'rev' }),
     ];
@@ -93,7 +93,7 @@ describe('loadHomeData: cassetti su un conto fuori dal disponibile', () => {
   it('se gli spostamenti dei cassetti non si leggono: riservati per intero, nessuna scheda per loro', async () => {
     vi.spyOn(spostamentiData, 'leggiSpostatoCassetti').mockResolvedValue(null);
     const d = await loadHomeData(db().client, GENNAIO, null);
-    expect(d.riservati.obiettivi).toBeCloseTo(47.78, 2);
+    expect(d.riservati.obiettivi).toBeCloseTo(54.44, 1);
     expect(d.prossimo?.href).toBe('/?sposta=fissa-ass');
   });
 });

@@ -43,6 +43,7 @@ export function accantonatoAllaPrimaScadenza(input: {
       ricorrente: true,
       frequenzaMesi: input.frequenzaMesi,
       accantonaDa: input.oggi,
+      primoGiroPieno: true,
     },
     new Date(`${input.scadenza}T00:00:00`)
   );

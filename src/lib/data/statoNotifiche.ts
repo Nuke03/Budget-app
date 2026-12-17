@@ -185,6 +185,7 @@ async function cassettiSuUnConto(
       stato: 'aperto',
       createdAt: r.created_at,
       accantonaDa: r.accantona_da,
+      primoGiroPieno: true,
       accountId: r.account_id,
     }));
     const validi = goals.filter((g) => {

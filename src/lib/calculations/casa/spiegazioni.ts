@@ -1,6 +1,5 @@
-import { differenceInCalendarMonths, parseISO } from 'date-fns';
 import { formatNumero, nomeMese } from '@/lib/format';
-import { accantonatoObiettivo, computeAccantonatoFinora, computeFinestraGoal } from '@/lib/calculations/accantonato';
+import { accantonatoObiettivo, computeAccantonatoFinora, computeMesiGoal } from '@/lib/calculations/accantonato';
 import type { GoalForCalc } from '@/lib/calculations/types';
 import type { RigaMese } from './versamenti';
 import type { RegolaQuota } from '@/lib/types';
@@ -196,11 +195,9 @@ export function spiegaDaParte(input: { goal: GoalForCalc; today: Date; spesoColl
   if (goal.modalita === 'bloccato') {
     formula = `Questi ${formatNumero(goal.importoTarget)} euro sono già tutti messi da parte.`;
   } else {
-    const { windowStart, windowEnd } = computeFinestraGoal(goal, today);
-    const mesiCiclo = Math.max(1, differenceInCalendarMonths(windowEnd!, windowStart));
-    const inizio =
-      goal.accantonaDa && parseISO(goal.accantonaDa) > windowStart ? parseISO(goal.accantonaDa) : windowStart;
-    const mesiMessi = Math.min(Math.max(differenceInCalendarMonths(today, inizio), 0), mesiCiclo);
+    // Gli stessi mesi del calcolo (accantonato.ts): un fondo partito a metà giro si divide sui mesi che restano.
+    const { totale: mesiCiclo, trascorsi } = computeMesiGoal(goal, today);
+    const mesiMessi = Math.min(trascorsi, mesiCiclo);
     const alMese = arrotonda2(goal.importoTarget / mesiCiclo);
     const cosa = goal.ricorrente ? 'Bolletta di' : 'Da mettere da parte:';
     formula = `${cosa} ${formatNumero(goal.importoTarget)} euro in ${mesiCiclo} mesi: ${formatNumero(alMese)} euro al mese, per ${mesiMessi} ${mesiMessi === 1 ? 'mese' : 'mesi'} già messi da parte.`;
