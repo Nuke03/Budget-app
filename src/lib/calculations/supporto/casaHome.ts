@@ -5,7 +5,9 @@ import { speseMensiliDelMese } from '../casa/checkin';
 import { anteprimaDaParte, statoVociDaParte, ultimaScadenza } from '../casa/fondi';
 import { computeReminders, statoPromemoria, type AzionePromemoria } from '../casa/promemoria';
 import { meseRomaISO } from '../casa/oggi';
-import { pianoDelMese, pianoInVigore } from '../casa/versamenti';
+import { pianoDelMese, pianoInVigore, prossimoVersamento } from '../casa/versamenti';
+import { ripartisciCredito, type ParteQuota } from '../casa/scalaCredito';
+import { dividiSpeseDelMese, type SpeseDelMese } from '../casa/speseDelMese';
 import { chiGestisce } from './gestore';
 
 export type DaFareCasa =
@@ -24,6 +26,8 @@ export interface CasaHomeDati {
   // Spese e voci mensili del mese corrente, calcolate come nel check-in (null il previsto senza piano).
   spesoMese: number;
   previstoMese: number | null;
+  // Le voci mensili divise in spesa e bollette; assente senza piano.
+  speseDelMese?: SpeseDelMese;
   // I candidati della card Da fare, in ordine: chi guarda sceglie il primo non rimandato.
   daFare: DaFareCasa[];
   ultime: { id: string; data: string; descrizione: string; importo: number; colore: string | null; icona?: string | null; chi: string }[];
@@ -84,6 +88,22 @@ function quotaDalDiMembro(dati: CasaData, meUserId: string, mese: string): strin
   return null;
 }
 
+// Come il credito di un membro si può scalare dalle sue quote, fino a quella del mese dopo.
+export function scalaCreditoDi(
+  dati: Pick<CasaData, 'crediti' | 'righe' | 'piani' | 'trasferimenti' | 'casa'>,
+  userId: string,
+  oggi: string
+): ParteQuota[] {
+  const prossimo = prossimoVersamento({
+    userId,
+    oggi,
+    piani: dati.piani,
+    membri: dati.casa.members.filter((m) => m.attivo !== false),
+    transfers: dati.trasferimenti,
+  });
+  return ripartisciCredito(dati.crediti[userId] ?? 0, dati.righe[userId] ?? [], prossimo);
+}
+
 export function casaHomeDati(dati: CasaData, meUserId: string, oggi: string): CasaHomeDati {
   const mese = `${oggi.slice(0, 7)}-01`;
   const nomi = Object.fromEntries(dati.aggiunta.nomi.map((n) => [n.userId, n.nome]));
@@ -99,6 +119,7 @@ export function casaHomeDati(dati: CasaData, meUserId: string, oggi: string): Ca
       nomi,
       crediti: dati.crediti,
       debiti: dati.debiti,
+      scala: scalaCreditoDi(dati, meUserId, oggi),
       controllo: {
         ultimo: dati.controlli.ultimoControllo,
         riferimento: riferimentoControllo(dati.casa.me.joinedAt, dati.aggiunta.conti),
@@ -174,13 +195,23 @@ export function casaHomeDati(dati: CasaData, meUserId: string, oggi: string): Ca
   const rigaMese = righeMie.find((r) => r.mese === mese) ?? null;
   const quotaDal = rigaMese ? null : quotaDalDiMembro(dati, meUserId, mese);
   const primo = promemoria[0]?.azione;
-  const azione = daFare[0]?.tipo === 'promemoria' && daFare[0].azione && (primo?.tipo === 'versamento' || primo?.tipo === 'rimborso') ? daFare[0] : null;
+  const azione = daFare[0]?.tipo === 'promemoria' && daFare[0].azione && (primo?.tipo === 'versamento' || primo?.tipo === 'rimborso' || primo?.tipo === 'scala_credito') ? daFare[0] : null;
 
   return {
     gestisce: chiGestisce(dati.casa.household, dati.casa.members) === meUserId,
     disponibile: dati.disponibile.valore,
     spesoMese,
     previstoMese,
+    ...(pianoOra
+      ? {
+          speseDelMese: dividiSpeseDelMese({
+            voci: pianoOra.items,
+            spese: dati.transazioni,
+            mese,
+            obiettiviApertiIds: dati.obiettiviConAccantonato.filter((g) => g.stato === 'aperto').map((g) => g.id),
+          }),
+        }
+      : {}),
     daFare,
     ultime,
     vistaSemplice: {

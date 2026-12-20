@@ -96,6 +96,7 @@ export function CasaDettagli({
           debiti={finanze.debiti ?? []}
           crediti={finanze.crediti ?? {}}
           meseCorrente={meseVersamenti}
+          scala={finanze.scala}
         />
       ) : null}
 

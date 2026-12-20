@@ -5,6 +5,7 @@ import { it } from 'date-fns/locale';
 import { formatNumero } from '@/lib/format';
 import type { DebitoMembro } from '@/lib/calculations/casa/debitiMembri';
 import type { RigaMese } from '@/lib/calculations/casa/versamenti';
+import type { ParteQuota } from '@/lib/calculations/casa/scalaCredito';
 import { CLASSE_LINK, CLASSE_SCHEDA } from './CampiMovimento';
 import { useCasaAzioni } from './CasaAzioni';
 
@@ -20,6 +21,7 @@ export function PannelliVersamenti({
   debiti,
   crediti,
   meseCorrente,
+  scala = [],
 }: {
   meUserId: string;
   membri: { userId: string; nome: string }[];
@@ -27,6 +29,8 @@ export function PannelliVersamenti({
   debiti: DebitoMembro[];
   crediti: Record<string, number>;
   meseCorrente: string;
+  // Come chi guarda può scalare il suo credito dalla quota; vuoto se non c'è niente da scalare.
+  scala?: ParteQuota[];
 }) {
   const { apri } = useCasaAzioni();
   const nome = (id: string) => membri.find((m) => m.userId === id)?.nome ?? 'Un membro';
@@ -118,6 +122,15 @@ export function PannelliVersamenti({
                   {m.userId === meUserId ? (
                     <>
                       <span>{`In attesa del rimborso: ${formatNumero(importo)} €`}</span>
+                      {scala.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => apri({ tipo: 'scala_credito', parti: scala })}
+                          className={AZIONE + ' self-start'}
+                        >
+                          Scala dalla quota
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => apri({ tipo: 'rinuncia_credito', importo })}

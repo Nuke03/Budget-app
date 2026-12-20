@@ -5,6 +5,7 @@ import { formatEuro, nomeMese } from '@/lib/format';
 import type { StatoVoceDaParte } from '@/lib/calculations/casa/fondi';
 import type { Spiegazione } from '@/lib/calculations/casa/spiegazioni';
 import type { CasaAggiunta } from '@/lib/loadCasaData';
+import type { SpeseDelMese } from '@/lib/calculations/casa/speseDelMese';
 import type { CasaHomeDati } from '@/lib/calculations/supporto/casaHome';
 import { oggiRomaISO } from '@/lib/calculations/casa/oggi';
 import type { Account } from '@/lib/types';
@@ -28,6 +29,39 @@ const LINK_RIGA =
 
 // Nelle frasi gli importi tondi si scrivono senza decimali: "1.200 €".
 const euroInFrase = (n: number): string => formatEuro(n).replace(',00', '');
+
+// Quanto resta per la spesa sta da solo: le bollette sono soldi già decisi, non da spendere.
+function SpesaEBollette({ spese: { spesa, fisse } }: { spese: SpeseDelMese }) {
+  if (!spesa) return null;
+  const oltre = Math.round((spesa.speso - spesa.previsto) * 100) / 100;
+  const cifraForte = 'num font-semibold text-foreground';
+  return (
+    <div className="mt-2 flex flex-col gap-1 text-[15px] text-ink-2">
+      <p data-testid="spesa-mese">
+        {oltre > 0 ? (
+          <>
+            Spesa: <b className={cifraForte}>{euroInFrase(spesa.speso)}</b> su {euroInFrase(spesa.previsto)}, {euroInFrase(oltre)} in più
+          </>
+        ) : (
+          <>
+            Spesa: restano <b className={cifraForte}>{euroInFrase(spesa.resta)}</b> su {euroInFrase(spesa.previsto)}
+          </>
+        )}
+      </p>
+      {fisse ? (
+        <p data-testid="bollette-mese">
+          {fisse.resta > 0 ? (
+            <>
+              {fisse.nome} ancora da pagare: <b className={cifraForte}>{euroInFrase(fisse.resta)}</b>
+            </>
+          ) : (
+            <>{fisse.nome}: tutto pagato</>
+          )}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 export function CasaHome({
   casa,
@@ -105,14 +139,18 @@ export function CasaHome({
             {intero}
             {resto ? <span className="text-[28px]">{resto}</span> : null}
           </p>
-          <p className="mt-2 text-[15px] text-ink-2">
-            Spese di casa questo mese: <b className="num font-semibold text-foreground">{euroInFrase(libretto.spesoMese)}</b>
-            {libretto.previstoMese !== null ? (
-              <>
-                {' '}su <span className="num">{euroInFrase(libretto.previstoMese)}</span> previsti
-              </>
-            ) : null}
-          </p>
+          {libretto.speseDelMese?.spesa ? (
+            <SpesaEBollette spese={libretto.speseDelMese} />
+          ) : (
+            <p className="mt-2 text-[15px] text-ink-2">
+              Spese di casa questo mese: <b className="num font-semibold text-foreground">{euroInFrase(libretto.spesoMese)}</b>
+              {libretto.previstoMese !== null ? (
+                <>
+                  {' '}su <span className="num">{euroInFrase(libretto.previstoMese)}</span> previsti
+                </>
+              ) : null}
+            </p>
+          )}
           {spiegazione ? <ComeSiCalcola spiegazione={spiegazione} className="mt-2" /> : null}
         </section>
 

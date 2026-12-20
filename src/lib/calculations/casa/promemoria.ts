@@ -6,6 +6,7 @@ import type { RigaMese } from './versamenti';
 import { meseRomaISO } from './oggi';
 import { meseDaControllare, mesePrecedente, speseMensiliDelMese } from './checkin';
 import { pianoInVigore } from './versamenti';
+import type { ParteQuota } from './scalaCredito';
 import type { Transaction } from '../../types';
 
 export interface StatoPromemoria {
@@ -15,6 +16,8 @@ export interface StatoPromemoria {
   nomi: Record<string, string>;
   crediti: Record<string, number>;
   debiti: DebitoMembro[];
+  // Come il credito di chi guarda si può scalare dalla sua quota, mese per mese.
+  scala?: ParteQuota[];
   // Il controllo del saldo: ultimo è la data dell'ultimo controllo (null se mai fatto), riferimento
   // il giorno da cui si conta se non c'è mai stato. Senza conto il promemoria non compare.
   controllo?: { ultimo: string | null; riferimento: string; haConto: boolean };
@@ -28,11 +31,12 @@ export type MotivoRivediQuota = 'spese' | 'tempo';
 const NUMERI: Record<number, string> = { 2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque', 6: 'sei' };
 
 export interface AzionePromemoria {
-  tipo: 'versamento' | 'rimborso' | 'restituisci' | 'controllo' | 'checkin' | 'quota';
+  tipo: 'versamento' | 'rimborso' | 'restituisci' | 'controllo' | 'checkin' | 'quota' | 'scala_credito';
   etichetta: string;
   importo?: number;
   altroUserId?: string;
   href?: string;
+  parti?: ParteQuota[];
 }
 
 export interface Promemoria {
@@ -121,6 +125,7 @@ export function statoPromemoria(input: {
   nomi: Record<string, string>;
   crediti: Record<string, number>;
   debiti: DebitoMembro[];
+  scala?: ParteQuota[];
   controllo?: StatoPromemoria['controllo'];
   ultimoCheckinMese?: string | null;
   // Se arriva, si valuta anche il promemoria della quota (oggi è quello di input.oggi).
@@ -135,6 +140,7 @@ export function statoPromemoria(input: {
     nomi: input.nomi,
     crediti: input.crediti,
     debiti: input.debiti,
+    scala: input.scala,
     controllo: input.controllo,
     quota: input.rivediQuota
       ? {
@@ -156,13 +162,32 @@ export function computeReminders(stato: StatoPromemoria, utente: { userId: strin
   const nome = (id: string): string => stato.nomi[id] ?? 'Un altro membro';
   const out: Promemoria[] = [];
 
+  // Con le spese già pagate di tasca propria la quota si può coprire senza bonifico: si propone per prima.
+  const mioCredito = stato.crediti[me] ?? 0;
+  const scala = mioCredito > 0 ? (stato.scala ?? []) : [];
+  if (scala.length > 0) {
+    out.push({
+      id: `credito:${me}`,
+      tipo: 'credito',
+      testo: `Hai anticipato ${euro(mioCredito)} per la casa: puoi scalarli dalla tua quota.`,
+      azione: {
+        tipo: 'scala_credito',
+        etichetta: 'Scala dalla quota',
+        importo: arrotonda(scala.reduce((s, p) => s + p.importo, 0)),
+        parti: scala,
+      },
+    });
+  }
+
   const { giornoVersamento, mesePiano, versamentoMese } = stato;
   if (giornoVersamento !== null && mesePiano !== null && versamentoMese && versamentoMese.versato < versamentoMese.atteso) {
     if (oggi >= primoGiornoVisibile(mesePiano, giornoVersamento)) {
       const importo = arrotonda(versamentoMese.atteso - versamentoMese.versato);
       const scadenza = `${mesePiano.slice(0, 7)}-${String(giornoVersamento).padStart(2, '0')}`;
       const testo =
-        oggi < scadenza
+        versamentoMese.versato > 0
+          ? `Per ${nomeMese(mesePiano)} hai versato ${euro(versamentoMese.versato)} su ${euro(versamentoMese.atteso)}: mancano ${euro(importo)}.`
+          : oggi < scadenza
           ? `Il tuo versamento di ${euro(importo)} è da fare entro il ${giornoEMeseScadenza(mesePiano, giornoVersamento)}.`
           : `Il versamento di ${nomeMese(mesePiano)} non risulta ancora. L'hai già fatto? Segnalalo qui.`;
       out.push({
@@ -174,8 +199,7 @@ export function computeReminders(stato: StatoPromemoria, utente: { userId: strin
     }
   }
 
-  const mioCredito = stato.crediti[me] ?? 0;
-  if (mioCredito > 0) {
+  if (mioCredito > 0 && scala.length === 0) {
     out.push({ id: `credito:${me}`, tipo: 'credito', testo: `In attesa del rimborso: ${euro(mioCredito)}.`, azione: null });
   }
   for (const [id, importo] of Object.entries(stato.crediti)) {

@@ -31,6 +31,11 @@ export function pianoInVigore(piani: PlanBundle[], mese: string): PlanBundle | n
   return attuale;
 }
 
+// Un credito scalato dalla quota: la rinuncia al proprio rimborso con un mese. Vale come quota versata.
+function creditoScalato(t: Transfer, userId: string): boolean {
+  return t.causale === 'rimborso' && t.userId === userId && t.beneficiarioUserId === userId && t.meseCompetenza !== null;
+}
+
 // Le quote mensili che un membro avrebbe dovuto versare, mese per mese, e quanto ha versato davvero.
 // Rispecchia _casa_arretrati.
 export function righeVersamento(input: {
@@ -75,9 +80,10 @@ export function righeVersamento(input: {
     const versato = transfers
       .filter(
         (t) =>
-          t.causale === 'versamento' &&
           t.meseCompetenza === mese &&
-          ((t.userId === userId && !t.perContoDiUserId && !t.beneficiarioUserId) || t.perContoDiUserId === userId),
+          ((t.causale === 'versamento' &&
+            ((t.userId === userId && !t.perContoDiUserId && !t.beneficiarioUserId) || t.perContoDiUserId === userId)) ||
+            creditoScalato(t, userId)),
       )
       .reduce((s, t) => s + t.importo, 0);
     const atteso = quota.quotaMensile;

@@ -14,6 +14,11 @@ function tr(over: Partial<Transfer>): Transfer {
 }
 
 describe('descriviTrasferimento', () => {
+  it('credito scalato dalla quota', () => {
+    const t = tr({ causale: 'rimborso', beneficiarioUserId: 'u1', soloRegistrazione: true, meseCompetenza: '2026-12-01' });
+    expect(descriviTrasferimento(t, nomi)).toEqual({ titolo: 'Fabio ha scalato un anticipo dalla quota', dettaglio: 'dicembre' });
+  });
+
   it('versamento con mese', () => {
     expect(descriviTrasferimento(tr({ meseCompetenza: '2026-11-01' }), nomi)).toEqual({
       titolo: 'Versamento di Fabio',

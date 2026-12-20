@@ -1,4 +1,5 @@
 import { computeReminders, statoPromemoria } from '../casa/promemoria';
+import { ripartisciCredito } from '../casa/scalaCredito';
 import { riferimentoControllo } from '../casa/controlloSaldo';
 import { formatEuro, nomeMese, euroInFrase } from '@/lib/format';
 import { computeQuotaMensile } from '../accantonato';
@@ -203,6 +204,7 @@ export function promemoriaDaCasa(casa: CasaPerHome | null, oggi: string) {
       nomi: Object.fromEntries(stato.membri.map((m) => [m.userId, m.displayName])),
       crediti: stato.crediti,
       debiti: stato.debiti,
+      scala: ripartisciCredito(stato.crediti[stato.me.userId] ?? 0, stato.righe, stato.prossimo ?? null),
       controllo: {
         ultimo: stato.controlli.ultimoControllo,
         riferimento: riferimentoControllo(stato.me.joinedAt, casa?.aggiunta?.conti ?? []),

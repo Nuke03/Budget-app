@@ -28,6 +28,7 @@ export function descriviTrasferimento(
 
   if (t.causale === 'rimborso') {
     if (t.soloRegistrazione && t.beneficiarioUserId === t.userId) {
+      if (mese) return { titolo: `${autore} ha scalato un anticipo dalla quota`, dettaglio: mese };
       return { titolo: `${autore} rinuncia a un rimborso`, dettaglio: null };
     }
     return { titolo: `Rimborso a ${nome(t.beneficiarioUserId ?? t.userId)}`, dettaglio: null };

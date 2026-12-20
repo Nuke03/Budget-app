@@ -12,13 +12,16 @@ import { Annulla, ErroreMovimento, Registra } from './CampiMovimento';
 import { RestituisciForm } from './RestituisciForm';
 import { RimborsoForm } from './RimborsoForm';
 import { useRegistraMovimento } from './useRegistraMovimento';
+import { ScalaCreditoForm } from './ScalaCreditoForm';
 import { VersamentoForm } from './VersamentoForm';
+import type { ParteQuota } from '@/lib/calculations/casa/scalaCredito';
 
 export type AzioneCasa =
   | { tipo: 'versamento' }
   | { tipo: 'rimborso'; creditore: { userId: string; nome: string }; importo: number }
   | { tipo: 'restituisci'; debito: DebitoMembro; nomeCreditore: string }
   | { tipo: 'rinuncia_credito'; importo: number }
+  | { tipo: 'scala_credito'; parti: ParteQuota[] }
   | { tipo: 'rinuncia_debito'; debito: DebitoMembro; nomeDebitore: string };
 
 interface CasaAzioniContestoValore {
@@ -39,6 +42,7 @@ export function azioneDaPromemoria(
   nomi: Record<string, string>
 ): AzioneCasa | null {
   if (az.tipo === 'versamento') return { tipo: 'versamento' };
+  if (az.tipo === 'scala_credito') return az.parti ? { tipo: 'scala_credito', parti: az.parti } : null;
   const altro = az.altroUserId ?? '';
   const nome = nomi[altro] ?? 'Un altro membro';
   if (az.tipo === 'rimborso') {
@@ -149,6 +153,11 @@ export function CasaAzioni({
         onDone={fatto}
         onClose={chiudi}
       />
+    );
+  } else if (azione?.tipo === 'scala_credito') {
+    titolo = 'Scala dalla quota';
+    corpo = (
+      <ScalaCreditoForm householdId={householdId} meUserId={meUserId} parti={azione.parti} onDone={fatto} onClose={chiudi} />
     );
   } else if (azione?.tipo === 'rinuncia_credito') {
     titolo = 'Lascia perdere il rimborso';

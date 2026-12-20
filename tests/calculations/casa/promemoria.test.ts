@@ -61,6 +61,20 @@ describe('computeReminders', () => {
     expect(computeReminders({ ...base, versamentoMese: { atteso: 776, versato: 776 } }, me, '2026-11-20')).toEqual([]);
   });
 
+  it('una quota versata in parte dice quanto è arrivato e quanto manca', () => {
+    const r = computeReminders({ ...base, versamentoMese: { atteso: 390, versato: 377 } }, me, '2026-11-20');
+    expect(r[0].testo).toBe('Per novembre hai versato 377 € su 390 €: mancano 13 €.');
+    expect(r[0].azione).toMatchObject({ tipo: 'versamento', importo: 13 });
+  });
+
+  it('se il credito copre la quota propone di scalarlo, prima del versamento', () => {
+    const scala = [{ mese: '2026-11-01', importo: 13, resta: 0 }, { mese: '2026-12-01', importo: 32, resta: 358 }];
+    const r = computeReminders({ ...base, versamentoMese: { atteso: 390, versato: 377 }, crediti: { u1: 45 }, scala }, me, '2026-11-20');
+    expect(r.map((p) => p.tipo)).toEqual(['credito', 'versamento']);
+    expect(r[0].testo).toBe('Hai anticipato 45 € per la casa: puoi scalarli dalla tua quota.');
+    expect(r[0].azione).toEqual({ tipo: 'scala_credito', etichetta: 'Scala dalla quota', importo: 45, parti: scala });
+  });
+
   it('il creditore vede In attesa del rimborso senza azione, gli altri membri Rimborsa', () => {
     const s = { ...base, giornoVersamento: null, crediti: { u1: 45 } };
     const mio = computeReminders(s, me, '2026-11-03');

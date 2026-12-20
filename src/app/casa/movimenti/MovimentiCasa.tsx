@@ -122,6 +122,9 @@ export function MovimentiCasa({
   }
 
   function fraseMovimento(m: Transfer): string {
+    if (m.causale === 'rimborso' && m.meseCompetenza) {
+      return `I ${formatEuro(m.importo)} tornano da scalare o da rimborsare. I saldi dei conti non cambiano. Puoi comunque annullare per qualche secondo.`;
+    }
     const cosa = m.causale === 'rimborso' ? 'rimborso' : m.causale === 'restituzione' ? 'importo restituito' : 'versamento';
     return `Il ${cosa} di ${formatEuro(m.importo)} sparisce anche dai saldi dei conti. Puoi comunque annullare per qualche secondo.`;
   }

@@ -13,6 +13,7 @@ import { accantonatoObiettivo } from '@/lib/calculations/accantonato';
 import { maturatoPerCassetto, type Rientro } from '@/lib/calculations/rientri';
 import { getRientri } from '@/lib/data/rientri';
 import { computeDaPagareMese, computeDisponibileCasa, type DisponibileCasa } from '@/lib/calculations/casa/disponibileCasa';
+import { dividiSpeseDelMese } from '@/lib/calculations/casa/speseDelMese';
 import { calcolaRegistriCasa } from '@/lib/calculations/casa/registri';
 import { meseRomaISO, oggiRomaData, oggiRomaISO } from '@/lib/calculations/casa/oggi';
 import type { DebitoMembro } from '@/lib/calculations/casa/debitiMembri';
@@ -110,21 +111,22 @@ export async function loadCasaData(
 
   const mese = meseRomaISO(adesso);
   const pianoOra = pianoInVigore(piani, mese);
-  const daPagareMese = pianoOra
-    ? computeDaPagareMese({
+  const speseMese = pianoOra
+    ? {
         voci: pianoOra.items,
         spese: transazioni,
         mese,
         obiettiviApertiIds: obiettiviConSpeso.filter((g) => g.stato === 'aperto').map((g) => g.id),
-      })
-    : 0;
+      }
+    : null;
 
   const disponibile = computeDisponibileCasa({
     conti: aggiunta.conti,
     obiettivi: obiettiviConSpeso,
     today,
     crediti: totaleCrediti,
-    daPagareMese,
+    daPagareMese: speseMese ? computeDaPagareMese(speseMese) : 0,
+    speseDelMese: speseMese ? dividiSpeseDelMese(speseMese) : undefined,
     cuscinettoObiettivo: pianoOra?.plan.cuscinettoObiettivo ?? 0,
     cuscinettoQuotaMensile: pianoOra?.plan.cuscinettoQuotaMensile ?? 0,
   });

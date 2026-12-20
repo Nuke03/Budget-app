@@ -5,6 +5,8 @@ import type { RigaMese } from '@/lib/calculations/casa/versamenti';
 import { pianoInVigore } from '@/lib/calculations/casa/versamenti';
 import { speseNonRegistrate } from '@/lib/calculations/casa/controlloSaldo';
 import { statoVociDaParte } from '@/lib/calculations/casa/fondi';
+import type { ParteQuota } from '@/lib/calculations/casa/scalaCredito';
+import { scalaCreditoDi } from '@/lib/calculations/supporto/casaHome';
 import type { Account, Transaction } from '@/lib/types';
 
 // I dati che servono ai dettagli della Casa: conto comune, versamenti, fondi per le bollette.
@@ -19,6 +21,8 @@ export interface FinanzeCasa {
   righe?: Record<string, RigaMese[]>;
   debiti?: DebitoMembro[];
   crediti?: Record<string, number>;
+  // Come chi guarda può scalare il suo credito dalla quota.
+  scala?: ParteQuota[];
   // I fondi aperti per le bollette e quante voci del piano non sono ancora messe da parte.
   fondiBollette?: { id: string; nome: string; accantonato: number; importoTarget: number }[];
   bolletteDaMettere?: number;
@@ -42,6 +46,7 @@ export function finanzeCasa(dati: CasaData, contiPersonali: Account[], meseCorre
     righe: dati.righe,
     debiti: dati.debiti,
     crediti: dati.crediti,
+    scala: scalaCreditoDi(dati, dati.casa.me.userId, meseCorrente),
     fondiBollette: dati.obiettiviConAccantonato
       .filter((g) => g.ricorrente)
       .map((g) => ({ id: g.id, nome: g.nome, accantonato: g.accantonato, importoTarget: g.importoTarget })),

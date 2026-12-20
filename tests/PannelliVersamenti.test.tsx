@@ -119,6 +119,13 @@ describe('PannelliVersamenti', () => {
     expect(apri).toHaveBeenCalledWith({ tipo: 'rinuncia_credito', importo: 45 });
   });
 
+  it('il creditore può scalare il credito dalla quota, se c è una quota da coprire', () => {
+    const scala = [{ mese: '2026-11-01', importo: 45, resta: 732 }];
+    const { apri } = monta({ crediti: { u1: 45, u2: 0 }, debiti: [], scala });
+    fireEvent.click(screen.getByRole('button', { name: 'Scala dalla quota' }));
+    expect(apri).toHaveBeenCalledWith({ tipo: 'scala_credito', parti: scala });
+  });
+
   it('gli altri membri vedono Rimborsa', () => {
     const { apri } = monta({ meUserId: 'u2', crediti: { u1: 45, u2: 0 }, debiti: [] });
     expect(screen.getByText('A Fabio spettano 45 € per spese anticipate.')).toBeInTheDocument();

@@ -1,10 +1,9 @@
 import { accantonatoObiettivo } from '../accantonato';
 import type { AccountBalance, GoalForCalc } from '../types';
-import type { PlanItem, Transaction } from '@/lib/types';
 import { formatNumero } from '@/lib/format';
 import { mesiAlPieno } from './cuscinetto';
 import type { Spiegazione } from './spiegazioni';
-import { obiettiviDelleVociMensili, spesaContaNelMensile } from './speseMensili';
+import { categorieDelMese, type InputSpeseMese, type SpeseDelMese } from './speseDelMese';
 
 export interface DisponibileCasa {
   valore: number;
@@ -21,37 +20,8 @@ const arrotonda2 = (n: number) => Math.round(n * 100) / 100;
 
 // Le spese del mese ancora da pagare: per ogni voce mensile, quanto manca al previsto
 // dopo quello già speso nel mese in quella categoria (mai sotto zero).
-export function computeDaPagareMese(input: {
-  voci: (Pick<PlanItem, 'categoriaId' | 'importoMensile' | 'frequenzaMesi'> & { goalId?: string | null })[];
-  spese: (Pick<Transaction, 'tipo' | 'importo' | 'data' | 'categoriaId'> & { goalId?: string | null })[];
-  mese: string;
-  // Obiettivi aperti: sono già contati tra i soldi messi da parte (B).
-  obiettiviApertiIds: string[];
-}): number {
-  const meseChiave = input.mese.slice(0, 7);
-  // Le voci legate a un obiettivo aperto sono già contate tra i soldi messi da parte;
-  // quelle legate a un obiettivo chiuso o scaduto restano da pagare.
-  const aperti = new Set(input.obiettiviApertiIds);
-  // Stessa regola del check-in, con una differenza voluta: qui le voci legate a un obiettivo aperto
-  // non sono nel previsto (sono già in B), quindi nemmeno le spese collegate a quell'obiettivo
-  // si tolgono dal previsto delle altre voci della categoria. Nel check-in il previsto le include tutte.
-  const obiettiviMensili = obiettiviDelleVociMensili(input.voci);
-  for (const id of aperti) obiettiviMensili.delete(id);
-  // Più voci nella stessa categoria condividono la stessa spesa: si sottrae una volta sola.
-  const previstoPerCategoria = new Map<string, number>();
-  for (const v of input.voci) {
-    if (v.frequenzaMesi !== 1 || !v.categoriaId || (v.goalId && aperti.has(v.goalId))) continue;
-    previstoPerCategoria.set(v.categoriaId, (previstoPerCategoria.get(v.categoriaId) ?? 0) + v.importoMensile);
-  }
-  let totale = 0;
-  for (const [categoriaId, previsto] of previstoPerCategoria) {
-    const speso = input.spese
-      // Stessa regola del check-in: conta la spesa collegata all'obiettivo di una voce mensile.
-      .filter((t) => t.tipo === 'expense' && spesaContaNelMensile(t, obiettiviMensili) && t.categoriaId === categoriaId && t.data.slice(0, 7) === meseChiave)
-      .reduce((x, t) => x + t.importo, 0);
-    totale += Math.max(0, previsto - speso);
-  }
-  return arrotonda2(totale);
+export function computeDaPagareMese(input: InputSpeseMese): number {
+  return arrotonda2(categorieDelMese(input).reduce((s, c) => s + c.resta, 0));
 }
 
 // Quanto la casa può spendere davvero: i soldi sul conto comune meno quelli già
@@ -63,6 +33,8 @@ export function computeDisponibileCasa(input: {
   today: Date;
   crediti?: number;
   daPagareMese?: number;
+  // Le stesse spese divise in spesa e bollette: servono solo a spiegare la cifra.
+  speseDelMese?: SpeseDelMese;
   cuscinettoObiettivo?: number;
   cuscinettoQuotaMensile?: number;
 }): DisponibileCasa {
@@ -80,11 +52,17 @@ export function computeDisponibileCasa(input: {
   const cuscinetto = Math.min(Math.max(e, 0), input.cuscinettoObiettivo ?? 0);
   const valore = arrotonda2(e - cuscinetto);
 
+  const { spesa = null, fisse = null } = input.speseDelMese ?? {};
   const ingredienti = [
     { etichetta: 'Soldi sul conto comune', valore: a },
     { etichetta: 'Messi da parte', valore: -b },
     { etichetta: 'Rimborsi da fare', valore: -c },
-    { etichetta: 'Spese del mese ancora da pagare', valore: -d },
+    ...(spesa && fisse
+      ? [
+          { etichetta: 'Spesa del mese ancora da fare', valore: -spesa.resta },
+          { etichetta: `${fisse.nome} ancora da pagare`, valore: -fisse.resta },
+        ]
+      : [{ etichetta: 'Spese del mese ancora da pagare', valore: -d }]),
   ];
   if (cuscinetto > 0) ingredienti.push({ etichetta: 'Cuscinetto', valore: -cuscinetto });
 

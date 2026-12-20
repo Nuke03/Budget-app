@@ -86,6 +86,18 @@ describe('CasaHome del libretto', () => {
     vi.clearAllMocks();
   });
 
+  it('con la spesa nel piano la separa dalle bollette', () => {
+    const fisse = { nome: 'Bollette' as const, previsto: 242, resta: 242 };
+    const { unmount } = monta({ ...base, speseDelMese: { spesa: { previsto: 129, speso: 99.05, resta: 29.95 }, fisse } });
+    expect(screen.getByTestId('spesa-mese')).toHaveTextContent('Spesa: restano 29,95 € su 129 €');
+    expect(screen.getByTestId('bollette-mese')).toHaveTextContent('Bollette ancora da pagare: 242 €');
+    expect(screen.queryByText(/Spese di casa questo mese/)).toBeNull();
+    unmount();
+    monta({ ...base, speseDelMese: { spesa: { previsto: 129, speso: 140, resta: 0 }, fisse: { ...fisse, resta: 0 } } });
+    expect(screen.getByTestId('spesa-mese')).toHaveTextContent('Spesa: 140 € su 129 €, 11 € in più');
+    expect(screen.getByTestId('bollette-mese')).toHaveTextContent('Bollette: tutto pagato');
+  });
+
   it('la copertina e la pagina bianca: titolo, mese, disponibile in serif, spese del mese', () => {
     const { container } = monta(base);
     expect(screen.getByRole('heading', { name: 'La casa' })).toBeInTheDocument();
