@@ -2,7 +2,7 @@
 
 import { format, parseISO } from 'date-fns';
 import { it } from 'date-fns/locale';
-import { formatNumero } from '@/lib/format';
+import { formatNumero, giornoEMeseScadenza, nomeMese } from '@/lib/format';
 import type { DebitoMembro } from '@/lib/calculations/casa/debitiMembri';
 import type { RigaMese } from '@/lib/calculations/casa/versamenti';
 import type { ParteQuota } from '@/lib/calculations/casa/scalaCredito';
@@ -22,6 +22,7 @@ export function PannelliVersamenti({
   crediti,
   meseCorrente,
   scala = [],
+  prossimo = null,
 }: {
   meUserId: string;
   membri: { userId: string; nome: string }[];
@@ -31,6 +32,8 @@ export function PannelliVersamenti({
   meseCorrente: string;
   // Come chi guarda può scalare il suo credito dalla quota; vuoto se non c'è niente da scalare.
   scala?: ParteQuota[];
+  // La quota del mese dopo di chi guarda, null se non c'è.
+  prossimo?: { riga: RigaMese; scadenza: string } | null;
 }) {
   const { apri } = useCasaAzioni();
   const nome = (id: string) => membri.find((m) => m.userId === id)?.nome ?? 'Un membro';
@@ -38,6 +41,9 @@ export function PannelliVersamenti({
   const arretrati = membri.flatMap((m) =>
     (righe[m.userId] ?? []).filter((r) => r.mese < meseCorrente && r.mancano > 0).map((r) => ({ nome: m.nome, riga: r }))
   );
+  // Il mese dopo si propone solo quando quello in corso (e prima) è coperto.
+  const dopo = prossimo && prossimo.riga.atteso > 0 ? prossimo : null;
+  const daVersareDopo = dopo && dopo.riga.mancano > 0 && !(righe[meUserId] ?? []).some((r) => r.mancano > 0) ? dopo.riga : null;
   const conCredito = membri.filter((m) => (crediti[m.userId] ?? 0) > 0);
 
   return (
@@ -62,8 +68,21 @@ export function PannelliVersamenti({
             );
           })}
         </ul>
-        <button type="button" onClick={() => apri({ tipo: 'versamento' })} className={AZIONE + ' self-start'}>
-          Registra un versamento
+        {dopo ? (
+          <p className="border-t border-rule pt-3 text-[15px]">
+            {dopo.riga.mancano > 0
+              ? `${etichettaMese(dopo.riga.mese)}: mancano ${formatNumero(dopo.riga.mancano)} € su ${formatNumero(dopo.riga.atteso)} €, entro il ${giornoEMeseScadenza(dopo.scadenza, Number(dopo.scadenza.slice(8, 10)))}`
+              : `${etichettaMese(dopo.riga.mese)}: ${formatNumero(dopo.riga.versato)} € già versati`}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          onClick={() =>
+            apri(daVersareDopo ? { tipo: 'versamento', mese: daVersareDopo.mese, importo: daVersareDopo.mancano } : { tipo: 'versamento' })
+          }
+          className={AZIONE + ' self-start'}
+        >
+          {daVersareDopo ? `Registra il versamento di ${nomeMese(daVersareDopo.mese)}` : 'Registra un versamento'}
         </button>
       </section>
 

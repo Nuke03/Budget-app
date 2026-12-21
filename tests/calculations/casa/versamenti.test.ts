@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { prossimoVersamento, righeVersamento, riservaDaRighe, scadenzaDelMese } from '@/lib/calculations/casa/versamenti';
+import { prossimoVersamento, righeVersamento, riservaDaRighe, scadenzaDelMese, versatoInAnticipo } from '@/lib/calculations/casa/versamenti';
 import type { PlanBundle } from '@/lib/data/householdPlans';
 import type { PlanShare, Transfer } from '@/lib/types';
 
@@ -184,5 +184,27 @@ describe('scadenzaDelMese', () => {
   });
   it('senza piano in vigore: null', () => {
     expect(scadenzaDelMese([piano('2027-01-01', [])], '2026-12-01')).toBeNull();
+  });
+});
+
+describe('versatoInAnticipo', () => {
+  it('somma versamenti e crediti scalati dei mesi dopo, di tutti i membri, e lascia fuori il mese in corso', () => {
+    const t = [
+      vers({ importo: 377, meseCompetenza: '2026-12-01' }),
+      vers({ importo: 907.95, meseCompetenza: '2027-01-01' }),
+      vers({ userId: 'u1', beneficiarioUserId: 'u1', causale: 'rimborso', importo: 92.05, meseCompetenza: '2027-01-01', soloRegistrazione: true }),
+    ];
+    expect(versatoInAnticipo(t, '2026-12-01')).toEqual({ importo: 1000, mese: '2027-01-01' });
+    // A gennaio quei soldi sono del mese in corso: tornano disponibili.
+    expect(versatoInAnticipo(t, '2027-01-01')).toBeNull();
+  });
+
+  it('con più mesi davanti non dice un mese solo; senza mese di competenza non conta', () => {
+    const t = [
+      vers({ importo: 100, meseCompetenza: '2027-01-01' }),
+      vers({ importo: 50, meseCompetenza: '2027-02-01' }),
+      vers({ importo: 70, meseCompetenza: null }),
+    ];
+    expect(versatoInAnticipo(t, '2026-12-01')).toEqual({ importo: 150, mese: null });
   });
 });

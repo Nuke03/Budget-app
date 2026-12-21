@@ -55,6 +55,31 @@ describe('PannelliVersamenti', () => {
     expect(apri).toHaveBeenCalledWith({ tipo: 'versamento' });
   });
 
+  const gennaio = (versato: number) => ({
+    riga: riga('2026-12-01', 1000, versato),
+    scadenza: '2026-12-05',
+  });
+
+  it('con il mese in corso coperto dice quanto versare il mese dopo e apre il modulo già pronto', () => {
+    const { apri } = monta({ prossimo: gennaio(92.05) });
+    expect(screen.getByText('dicembre 2026: mancano 907,95 € su 1.000 €, entro il 5 dicembre')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Registra il versamento di dicembre' }));
+    expect(apri).toHaveBeenCalledWith({ tipo: 'versamento', mese: '2026-12-01', importo: 907.95 });
+    expect(screen.queryByRole('button', { name: 'Registra un versamento' })).toBeNull();
+  });
+
+  it('con il mese dopo già versato lo dice, senza chiedere altro', () => {
+    monta({ prossimo: gennaio(1000) });
+    expect(screen.getByText('dicembre 2026: 1.000 € già versati')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registra un versamento' })).toBeInTheDocument();
+  });
+
+  it('se il mese in corso non è coperto il pulsante resta quello di sempre', () => {
+    monta({ meUserId: 'u2', prossimo: gennaio(0) });
+    expect(screen.getByRole('button', { name: 'Registra un versamento' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Registra il versamento di dicembre' })).toBeNull();
+  });
+
   it('mostra arretrati e debiti con il testo del brief', () => {
     monta();
     expect(screen.getByText('ottobre 2026: Anna 603 €, ancora da versare')).toBeInTheDocument();

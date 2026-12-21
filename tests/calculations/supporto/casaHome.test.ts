@@ -59,6 +59,34 @@ function dati(over: Partial<CasaData> = {}, membri: HouseholdMember[] = [fabio, 
 
 const debito = (debitoreId: string, creditoreId: string, importo: number) => ({ debitoreId, creditoreId, importo, mesi: [] });
 
+describe('casaHomeDati: la quota del mese dopo', () => {
+  const conQuota = (validoDal = INIZIO_RECENTE): PlanBundle => ({
+    ...piano([voce({})], validoDal),
+    shares: [{
+      planId: 'p', slot: 1, userId: 'fabio', displayName: 'Fabio', redditoNettoMensile: 1000, redditoIrregolare: false,
+      percentuale: null, inCasaDal: null, esceDal: null, quotaMensile: 300,
+    }],
+  });
+  const soloFabio = (over: Partial<CasaData> = {}) => dati({ piani: [conQuota()], ...over }, [fabio]);
+  const anticipo = (importo: number) => ({
+    id: 't', householdId: 'c1', userId: 'fabio', daAccountId: 'a', aAccountId: 'conto', importo, data: OGGI,
+    causale: 'versamento' as const, beneficiarioUserId: null, perContoDiUserId: null, meseCompetenza: '2026-12-01',
+    soloRegistrazione: false, nota: null, createdAt: '',
+  });
+
+  it('con il mese in corso coperto c è quanto manca per il mese dopo', () => {
+    const r = casaHomeDati(soloFabio({ trasferimenti: [anticipo(100)] }), 'fabio', OGGI);
+    expect(r.prossimaQuota).toEqual({ mese: '2026-12-01', mancano: 200, scadenza: '2026-12-05' });
+    expect(r.versatoDopo).toEqual({ importo: 100, mese: '2026-12-01' });
+  });
+
+  it('non c è se il mese dopo è già coperto, o se manca ancora qualcosa per quello in corso', () => {
+    expect(casaHomeDati(soloFabio({ trasferimenti: [anticipo(300)] }), 'fabio', OGGI).prossimaQuota).toBeNull();
+    const righe = { fabio: [{ mese: '2026-11-01', atteso: 300, versato: 100, mancano: 200 }] };
+    expect(casaHomeDati(soloFabio({ righe }), 'fabio', OGGI).prossimaQuota).toBeNull();
+  });
+});
+
 describe('casaHomeDati', () => {
   it('gestisce: il creatore attivo', () => {
     expect(casaHomeDati(dati(), 'fabio', OGGI).gestisce).toBe(true);

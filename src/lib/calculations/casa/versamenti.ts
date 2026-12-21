@@ -108,6 +108,22 @@ export function prossimoVersamento(input: {
   return { riga, scadenza };
 }
 
+// I soldi già sul conto comune che servono per i mesi dopo quello dato: quote versate in anticipo e crediti
+// scalati, di tutti i membri. mese è null se i mesi sono più di uno; null se non c'è niente.
+export interface VersatoDopo {
+  importo: number;
+  mese: string | null;
+}
+export function versatoInAnticipo(transfers: Transfer[], mese: string): VersatoDopo | null {
+  const dopo = transfers.filter(
+    (t) => t.meseCompetenza !== null && t.meseCompetenza > mese && (t.causale === 'versamento' || creditoScalato(t, t.userId)),
+  );
+  const importo = arrotonda(dopo.reduce((s, t) => s + t.importo, 0));
+  if (importo <= 0) return null;
+  const mesi = new Set(dopo.map((t) => t.meseCompetenza));
+  return { importo, mese: mesi.size === 1 ? dopo[0].meseCompetenza : null };
+}
+
 // Il giorno entro cui va versata la quota del mese (primo giorno, YYYY-MM-01): il giorno del piano in
 // vigore quel mese, al massimo l'ultimo del mese. null se nessun piano è in vigore.
 export function scadenzaDelMese(piani: PlanBundle[], mese: string): string | null {

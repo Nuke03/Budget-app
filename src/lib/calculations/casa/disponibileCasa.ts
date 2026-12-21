@@ -1,8 +1,9 @@
 import { accantonatoObiettivo } from '../accantonato';
 import type { AccountBalance, GoalForCalc } from '../types';
-import { formatNumero } from '@/lib/format';
+import { formatNumero, nomeMese } from '@/lib/format';
 import { mesiAlPieno } from './cuscinetto';
 import type { Spiegazione } from './spiegazioni';
+import type { VersatoDopo } from './versamenti';
 import { categorieDelMese, type InputSpeseMese, type SpeseDelMese } from './speseDelMese';
 
 export interface DisponibileCasa {
@@ -26,7 +27,7 @@ export function computeDaPagareMese(input: InputSpeseMese): number {
 
 // Quanto la casa può spendere davvero: i soldi sul conto comune meno quelli già
 // messi da parte per gli obiettivi, meno i rimborsi e le spese del mese ancora
-// da pagare. Il cuscinetto (fino all'obiettivo dato) si trattiene dal resto.
+// da pagare e le quote già versate per i mesi dopo. Il cuscinetto (fino all'obiettivo dato) si trattiene dal resto.
 export function computeDisponibileCasa(input: {
   conti: AccountBalance[];
   obiettivi: GoalForCalc[];
@@ -35,12 +36,15 @@ export function computeDisponibileCasa(input: {
   daPagareMese?: number;
   // Le stesse spese divise in spesa e bollette: servono solo a spiegare la cifra.
   speseDelMese?: SpeseDelMese;
+  // Le quote già versate per i mesi dopo: sono sul conto, ma servono per quei mesi.
+  versatoDopo?: VersatoDopo | null;
   cuscinettoObiettivo?: number;
   cuscinettoQuotaMensile?: number;
 }): DisponibileCasa {
   const { conti, obiettivi, today } = input;
   const c = input.crediti ?? 0;
   const d = input.daPagareMese ?? 0;
+  const dopo = input.versatoDopo ?? null;
 
   const a = arrotonda2(conti.filter((x) => x.contaInDisponibile).reduce((s, x) => s + x.saldoAttuale, 0));
   const b = arrotonda2(
@@ -48,7 +52,7 @@ export function computeDisponibileCasa(input: {
       .filter((g) => g.stato === 'aperto')
       .reduce((s, g) => s + accantonatoObiettivo(g, today), 0)
   );
-  const e = arrotonda2(a - b - c - d);
+  const e = arrotonda2(a - b - c - d - (dopo?.importo ?? 0));
   const cuscinetto = Math.min(Math.max(e, 0), input.cuscinettoObiettivo ?? 0);
   const valore = arrotonda2(e - cuscinetto);
 
@@ -64,6 +68,9 @@ export function computeDisponibileCasa(input: {
         ]
       : [{ etichetta: 'Spese del mese ancora da pagare', valore: -d }]),
   ];
+  if (dopo) {
+    ingredienti.push({ etichetta: `Già versati per ${dopo.mese ? nomeMese(dopo.mese) : 'i mesi dopo'}`, valore: -dopo.importo });
+  }
   if (cuscinetto > 0) ingredienti.push({ etichetta: 'Cuscinetto', valore: -cuscinetto });
 
   const obiettivoCusc = input.cuscinettoObiettivo ?? 0;
@@ -85,7 +92,7 @@ export function computeDisponibileCasa(input: {
     spiegazione: {
       valore,
       formula:
-        'Soldi sul conto comune, meno quelli già messi da parte, meno i rimborsi e le spese del mese ancora da pagare.' + fraseCuscinetto,
+        `Soldi sul conto comune, meno quelli già messi da parte, meno i rimborsi e le spese del mese ancora da pagare${dopo ? ', meno quelli già versati per i mesi dopo' : ''}.` + fraseCuscinetto,
       ingredienti,
     },
   };

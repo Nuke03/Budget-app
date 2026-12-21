@@ -41,6 +41,7 @@ export function VersamentoForm({
   contiCasa,
   meseDefault,
   mesiArretrati,
+  importoIniziale,
   onDone,
   onClose,
 }: {
@@ -52,10 +53,12 @@ export function VersamentoForm({
   meseDefault: string;
   // Mesi con una quota ancora da registrare per chi scrive (dai registri).
   mesiArretrati?: string[];
+  // La cifra che manca, quando si sa già: il modulo si apre pronto.
+  importoIniziale?: number;
   onDone: () => void;
   onClose: () => void;
 }) {
-  const { importoTesto, setImportoTesto, importo, inCorso, errore, registra } = useRegistraMovimento({ onDone });
+  const { importoTesto, setImportoTesto, importo, inCorso, errore, registra } = useRegistraMovimento({ onDone, importoIniziale });
   const [da, setDa] = useState(contiPersonali[0]?.id ?? '');
   const [a, setA] = useState(contiCasa[0]?.id ?? '');
   const [data, setData] = useState(oggiRomaISO());

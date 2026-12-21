@@ -94,6 +94,17 @@ describe('computeDisponibileCasa', () => {
     for (const parola of PAROLE_VIETATE) expect(testo).not.toContain(parola);
   });
 
+  it('i soldi già versati per il mese dopo restano fuori: il bonifico di gennaio non si può spendere a dicembre', () => {
+    const base = { obiettivi: [], today: TODAY, daPagareMese: 271.95 };
+    const prima = computeDisponibileCasa({ ...base, conti: [conto(377)], versatoDopo: { importo: 92.05, mese: '2027-01-01' } });
+    const dopo = computeDisponibileCasa({ ...base, conti: [conto(1284.95)], versatoDopo: { importo: 1000, mese: '2027-01-01' } });
+    expect(prima.valore).toBe(13);
+    expect(dopo.valore).toBe(13);
+    expect(dopo.spiegazione.ingredienti).toContainEqual({ etichetta: 'Già versati per gennaio', valore: -1000 });
+    expect(dopo.spiegazione.ingredienti.reduce((s, i) => s + i.valore, 0)).toBeCloseTo(13, 2);
+    expect(dopo.spiegazione.formula).toContain('meno quelli già versati per i mesi dopo');
+  });
+
   it('un conto escluso dal disponibile non conta in A', () => {
     const r = computeDisponibileCasa({ conti: [conto(1000), conto(500, false)], obiettivi: [], today: TODAY });
     expect(r.a).toBe(1000);

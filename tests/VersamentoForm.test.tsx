@@ -55,6 +55,15 @@ describe('VersamentoForm', () => {
     ]);
   });
 
+  it('con un importo di partenza il modulo è già pronto: basta toccare Registra', async () => {
+    const { onDone } = monta({ meseDefault: '2027-01-01', importoIniziale: 907.95 });
+    expect(importo()).toHaveValue('907,95');
+    expect(screen.getByLabelText('Per il mese di')).toHaveValue('2027-01-01');
+    fireEvent.click(registra());
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(vi.mocked(recordTransfer).mock.calls[0][1]).toMatchObject({ importo: 907.95, meseCompetenza: '2027-01-01' });
+  });
+
   it('senza arretrati restano otto mesi', () => {
     monta();
     expect(screen.getByLabelText('Per il mese di').querySelectorAll('option')).toHaveLength(8);

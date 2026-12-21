@@ -17,7 +17,8 @@ import { VersamentoForm } from './VersamentoForm';
 import type { ParteQuota } from '@/lib/calculations/casa/scalaCredito';
 
 export type AzioneCasa =
-  | { tipo: 'versamento' }
+  // Con mese e importo il modulo si apre già compilato.
+  | { tipo: 'versamento'; mese?: string; importo?: number }
   | { tipo: 'rimborso'; creditore: { userId: string; nome: string }; importo: number }
   | { tipo: 'restituisci'; debito: DebitoMembro; nomeCreditore: string }
   | { tipo: 'rinuncia_credito'; importo: number }
@@ -123,8 +124,9 @@ export function CasaAzioni({
         meUserId={meUserId}
         contiPersonali={contiPersonali}
         contiCasa={contiCasa}
-        meseDefault={meseDefault}
-        mesiArretrati={mesiArretrati}
+        meseDefault={azione.mese ?? meseDefault}
+        mesiArretrati={azione.mese && azione.mese !== meseDefault ? [meseDefault, ...(mesiArretrati ?? [])] : mesiArretrati}
+        importoIniziale={azione.importo}
         onDone={fatto}
         onClose={chiudi}
       />

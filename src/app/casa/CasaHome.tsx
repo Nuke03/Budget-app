@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import type { CasaCorrente } from '@/lib/data/households';
-import { formatEuro, nomeMese } from '@/lib/format';
+import { formatEuro, giornoEMeseScadenza, nomeMese } from '@/lib/format';
 import type { StatoVoceDaParte } from '@/lib/calculations/casa/fondi';
 import type { Spiegazione } from '@/lib/calculations/casa/spiegazioni';
 import type { CasaAggiunta } from '@/lib/loadCasaData';
@@ -16,7 +16,7 @@ import { CasaFab } from './CasaFab';
 import { ComeSiCalcola } from './ComeSiCalcola';
 import type { DebitoMembro } from '@/lib/calculations/casa/debitiMembri';
 import { ApriDaIndirizzo } from './ApriDaIndirizzo';
-import { CasaAzioni } from './CasaAzioni';
+import { CasaAzioni, useCasaAzioni } from './CasaAzioni';
 import { DaFareCard } from './DaFareCard';
 import { FumettoPrimaVolta } from '@/app/fumetti/FumettoPrimaVolta';
 import { RimandatiProvider } from './rimandaPromemoria';
@@ -60,6 +60,28 @@ function SpesaEBollette({ spese: { spesa, fisse } }: { spese: SpeseDelMese }) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+// Con il mese in corso coperto, quanto versare per il prossimo: un tocco apre il modulo già pronto.
+function ProssimaQuota({ quota }: { quota: NonNullable<CasaHomeDati['prossimaQuota']> }) {
+  const { apri } = useCasaAzioni();
+  return (
+    <button
+      type="button"
+      onClick={() => apri({ tipo: 'versamento', mese: quota.mese, importo: quota.mancano })}
+      className="flex min-h-12 w-full items-center justify-between gap-3 rounded-[var(--radius-md)] border border-rule bg-surface px-4 py-3 text-left text-[15px]"
+    >
+      <span className="flex flex-col gap-0.5">
+        <span>
+          Quota di {nomeMese(quota.mese)}: mancano <b className="num font-semibold">{euroInFrase(quota.mancano)}</b>
+        </span>
+        <span className="text-[13px] text-ink-2">
+          entro il {giornoEMeseScadenza(quota.scadenza, Number(quota.scadenza.slice(8, 10)))}
+        </span>
+      </span>
+      <ChevronRight size={18} aria-hidden="true" className="shrink-0" />
+    </button>
   );
 }
 
@@ -151,6 +173,12 @@ export function CasaHome({
               ) : null}
             </p>
           )}
+          {libretto.versatoDopo ? (
+            <p data-testid="versato-dopo" className="mt-1 text-[15px] text-ink-2">
+              Già versati per {libretto.versatoDopo.mese ? nomeMese(libretto.versatoDopo.mese) : 'i mesi dopo'}:{' '}
+              <b className="num font-semibold text-foreground">{euroInFrase(libretto.versatoDopo.importo)}</b>
+            </p>
+          ) : null}
           {spiegazione ? <ComeSiCalcola spiegazione={spiegazione} className="mt-2" /> : null}
         </section>
 
@@ -165,6 +193,8 @@ export function CasaHome({
         ) : (
           <SegnalaCasa attivo={false} />
         )}
+
+        {libretto.prossimaQuota ? <ProssimaQuota quota={libretto.prossimaQuota} /> : null}
 
         <section className="overflow-hidden rounded-[var(--radius-md)] border border-rule bg-surface">
           <h2 className="sr-only">Ultime spese di casa</h2>

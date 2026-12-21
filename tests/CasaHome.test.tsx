@@ -98,6 +98,26 @@ describe('CasaHome del libretto', () => {
     expect(screen.getByTestId('bollette-mese')).toHaveTextContent('Bollette: tutto pagato');
   });
 
+  it('dice quanto versare il mese dopo e apre il modulo già pronto', () => {
+    monta({ ...base, prossimaQuota: { mese: '2026-12-01', mancano: 907.95, scadenza: '2026-12-05' } });
+    const riga = screen.getByRole('button', { name: /Quota di dicembre/ });
+    expect(riga).toHaveTextContent('Quota di dicembre: mancano 907,95 €');
+    expect(riga).toHaveTextContent('entro il 5 dicembre');
+    fireEvent.click(riga);
+    expect(screen.getByRole('dialog', { name: 'Registra un versamento' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Importo')).toHaveValue('907,95');
+    expect(screen.getByLabelText('Per il mese di')).toHaveValue('2026-12-01');
+  });
+
+  it('i soldi già versati per il mese dopo hanno la loro riga', () => {
+    const { unmount } = monta({ ...base, versatoDopo: { importo: 1000, mese: '2026-12-01' } });
+    expect(screen.getByTestId('versato-dopo')).toHaveTextContent('Già versati per dicembre: 1.000 €');
+    unmount();
+    monta(base);
+    expect(screen.queryByTestId('versato-dopo')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Quota di/ })).toBeNull();
+  });
+
   it('la copertina e la pagina bianca: titolo, mese, disponibile in serif, spese del mese', () => {
     const { container } = monta(base);
     expect(screen.getByRole('heading', { name: 'La casa' })).toBeInTheDocument();
@@ -292,6 +312,7 @@ describe('CasaHome del libretto', () => {
           },
         ],
         piani: [],
+        trasferimenti: [],
         righe: {},
         crediti: {},
         debiti: [],

@@ -17,7 +17,7 @@ import { dividiSpeseDelMese } from '@/lib/calculations/casa/speseDelMese';
 import { calcolaRegistriCasa } from '@/lib/calculations/casa/registri';
 import { meseRomaISO, oggiRomaData, oggiRomaISO } from '@/lib/calculations/casa/oggi';
 import type { DebitoMembro } from '@/lib/calculations/casa/debitiMembri';
-import { pianoInVigore, type RigaMese } from '@/lib/calculations/casa/versamenti';
+import { pianoInVigore, versatoInAnticipo, type RigaMese } from '@/lib/calculations/casa/versamenti';
 import type { Account, BudgetGoal, Category, Transaction, Transfer } from '@/lib/types';
 
 export interface CasaAggiunta {
@@ -127,6 +127,7 @@ export async function loadCasaData(
     crediti: totaleCrediti,
     daPagareMese: speseMese ? computeDaPagareMese(speseMese) : 0,
     speseDelMese: speseMese ? dividiSpeseDelMese(speseMese) : undefined,
+    versatoDopo: versatoInAnticipo(trasferimenti, mese),
     cuscinettoObiettivo: pianoOra?.plan.cuscinettoObiettivo ?? 0,
     cuscinettoQuotaMensile: pianoOra?.plan.cuscinettoQuotaMensile ?? 0,
   });

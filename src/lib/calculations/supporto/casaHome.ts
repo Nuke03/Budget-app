@@ -5,7 +5,7 @@ import { speseMensiliDelMese } from '../casa/checkin';
 import { anteprimaDaParte, statoVociDaParte, ultimaScadenza } from '../casa/fondi';
 import { computeReminders, statoPromemoria, type AzionePromemoria } from '../casa/promemoria';
 import { meseRomaISO } from '../casa/oggi';
-import { pianoDelMese, pianoInVigore, prossimoVersamento } from '../casa/versamenti';
+import { pianoDelMese, pianoInVigore, prossimoVersamento, versatoInAnticipo, type VersatoDopo } from '../casa/versamenti';
 import { ripartisciCredito, type ParteQuota } from '../casa/scalaCredito';
 import { dividiSpeseDelMese, type SpeseDelMese } from '../casa/speseDelMese';
 import { chiGestisce } from './gestore';
@@ -28,6 +28,10 @@ export interface CasaHomeDati {
   previstoMese: number | null;
   // Le voci mensili divise in spesa e bollette; assente senza piano.
   speseDelMese?: SpeseDelMese;
+  // Quanto manca per la quota del mese dopo, quando quella in corso è coperta; null se non c'è niente da versare.
+  prossimaQuota?: { mese: string; mancano: number; scadenza: string } | null;
+  // I soldi già sul conto comune per i mesi dopo.
+  versatoDopo?: VersatoDopo | null;
   // I candidati della card Da fare, in ordine: chi guarda sceglie il primo non rimandato.
   daFare: DaFareCasa[];
   ultime: { id: string; data: string; descrizione: string; importo: number; colore: string | null; icona?: string | null; chi: string }[];
@@ -88,20 +92,28 @@ function quotaDalDiMembro(dati: CasaData, meUserId: string, mese: string): strin
   return null;
 }
 
-// Come il credito di un membro si può scalare dalle sue quote, fino a quella del mese dopo.
-export function scalaCreditoDi(
-  dati: Pick<CasaData, 'crediti' | 'righe' | 'piani' | 'trasferimenti' | 'casa'>,
+// La quota del mese dopo di un membro, con quanto ha già versato o scalato.
+export function prossimoDi(
+  dati: Pick<CasaData, 'piani' | 'trasferimenti' | 'casa'>,
   userId: string,
   oggi: string
-): ParteQuota[] {
-  const prossimo = prossimoVersamento({
+): ReturnType<typeof prossimoVersamento> {
+  return prossimoVersamento({
     userId,
     oggi,
     piani: dati.piani,
     membri: dati.casa.members.filter((m) => m.attivo !== false),
     transfers: dati.trasferimenti,
   });
-  return ripartisciCredito(dati.crediti[userId] ?? 0, dati.righe[userId] ?? [], prossimo);
+}
+
+// Come il credito di un membro si può scalare dalle sue quote, fino a quella del mese dopo.
+export function scalaCreditoDi(
+  dati: Pick<CasaData, 'crediti' | 'righe' | 'piani' | 'trasferimenti' | 'casa'>,
+  userId: string,
+  oggi: string
+): ParteQuota[] {
+  return ripartisciCredito(dati.crediti[userId] ?? 0, dati.righe[userId] ?? [], prossimoDi(dati, userId, oggi));
 }
 
 export function casaHomeDati(dati: CasaData, meUserId: string, oggi: string): CasaHomeDati {
@@ -194,6 +206,7 @@ export function casaHomeDati(dati: CasaData, meUserId: string, oggi: string): Ca
 
   const rigaMese = righeMie.find((r) => r.mese === mese) ?? null;
   const quotaDal = rigaMese ? null : quotaDalDiMembro(dati, meUserId, mese);
+  const prossimo = righeMie.some((r) => r.mancano > 0) ? null : prossimoDi(dati, meUserId, oggi);
   const primo = promemoria[0]?.azione;
   const azione = daFare[0]?.tipo === 'promemoria' && daFare[0].azione && (primo?.tipo === 'versamento' || primo?.tipo === 'rimborso' || primo?.tipo === 'scala_credito') ? daFare[0] : null;
 
@@ -212,6 +225,11 @@ export function casaHomeDati(dati: CasaData, meUserId: string, oggi: string): Ca
           }),
         }
       : {}),
+    prossimaQuota:
+      prossimo && prossimo.riga.mancano > 0
+        ? { mese: prossimo.riga.mese, mancano: prossimo.riga.mancano, scadenza: prossimo.scadenza }
+        : null,
+    versatoDopo: versatoInAnticipo(dati.trasferimenti, mese),
     daFare,
     ultime,
     vistaSemplice: {
