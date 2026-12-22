@@ -562,6 +562,7 @@ describe('il libretto', () => {
     expect(screen.getAllByText('stima')).toHaveLength(1);
     expect(screen.getByText('Spesa')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Tutti i movimenti' })).toHaveAttribute('href', '/history');
+    expect(screen.getByRole('link', { name: 'Non ti trovi? Aggiorna il saldo' })).toHaveAttribute('href', '/accounts');
     expect(screen.getByRole('link', { name: /Prossimo/ })).toHaveAttribute('href', '/casa');
     expect(screen.getByText('Segna la prima spesa.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Aggiungi transazione')).not.toBeInTheDocument();

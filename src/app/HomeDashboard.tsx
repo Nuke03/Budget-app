@@ -300,6 +300,9 @@ export function HomeDashboard({
               : ''}
             {cuscinetto > 0 ? `, ${euroInFrase(cuscinetto)} di cuscinetto` : ''}
           </p>
+          <Link href="/accounts" className="-mx-2 inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brand-dark">
+            Non ti trovi? Aggiorna il saldo
+          </Link>
           {piva?.stipendio?.frase ? <p className="mt-1 text-[15px] text-ink-2">{piva.stipendio.frase}</p> : null}
           {pivaNonLetta ? (
             <p className="mt-1 text-[15px] text-ink-2">Il disponibile non conta le tasse: non riesco a leggere la P.IVA.</p>
